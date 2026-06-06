@@ -1,0 +1,117 @@
+{
+  "config": {
+    "api_base": "https://api.deepseek.com/v1",
+    "default_model": "deepseek-chat",
+    "model": "deepseek-chat",
+    "prompt": "请用两句话解释「AI Agent 多模型路由」的核心思想，并指明它解决的最关键问题是什么。",
+    "max_tokens": 128,
+    "concurrency_levels": [
+      10
+    ],
+    "requests_per_level": 5,
+    "scenarios": [
+      "concurrency",
+      "cost",
+      "single"
+    ]
+  },
+  "scenarios": {
+    "single_latency": {
+      "stats": {
+        "n": 5,
+        "successful": 5,
+        "failed": 0,
+        "p50_ms": 1751.0885410010815,
+        "p95_ms": 1919.1118420036219,
+        "p99_ms": 1929.4820020043699,
+        "mean_ms": 1735.9111833997304,
+        "max_ms": 1888.8655420014402
+      },
+      "results": [
+        {
+          "latency_ms": 1606.9368749958812,
+          "prompt_tokens": 29,
+          "completion_tokens": 81,
+          "total_tokens": 110,
+          "success": true,
+          "error": null,
+          "http_status": 200
+        },
+        {
+          "latency_ms": 1888.8655420014402,
+          "prompt_tokens": 29,
+          "completion_tokens": 87,
+          "total_tokens": 116,
+          "success": true,
+          "error": null,
+          "http_status": 200
+        },
+        {
+          "latency_ms": 1751.0885410010815,
+          "prompt_tokens": 29,
+          "completion_tokens": 85,
+          "total_tokens": 114,
+          "success": true,
+          "error": null,
+          "http_status": 200
+        },
+        {
+          "latency_ms": 1845.6565419983235,
+          "prompt_tokens": 29,
+          "completion_tokens": 90,
+          "total_tokens": 119,
+          "success": true,
+          "error": null,
+          "http_status": 200
+        },
+        {
+          "latency_ms": 1587.0084170019254,
+          "prompt_tokens": 29,
+          "completion_tokens": 84,
+          "total_tokens": 113,
+          "success": true,
+          "error": null,
+          "http_status": 200
+        }
+      ]
+    },
+    "concurrency": {
+      "results": [
+        {
+          "concurrency": 10,
+          "total_requests": 5,
+          "successful": 5,
+          "failed": 0,
+          "wall_time_s": 1.8781676669968874,
+          "rps": 2.6621691384959223,
+          "p50_ms": 1583.7372919995687,
+          "p95_ms": 2039.253924995137,
+          "p99_ms": 2094.7791849946952,
+          "max_ms": 1877.3052499964251,
+          "mean_ms": 1651.7416415983462,
+          "prompt_tokens_total": 145,
+          "completion_tokens_total": 440,
+          "errors_sample": []
+        }
+      ]
+    },
+    "model_cost": {
+      "results": [
+        {
+          "model": "deepseek-chat",
+          "vendor": "DeepSeek",
+          "prompt_tokens": 29,
+          "completion_tokens": 87,
+          "total_tokens": 116,
+          "latency_ms": 1511.0020840002107,
+          "cost_usd": 0.00010352999999999999,
+          "prompt_price_per_1k": 0.00027,
+          "completion_price_per_1k": 0.0011,
+          "success": true,
+          "error": null
+        }
+      ]
+    }
+  },
+  "generated_at": "2026-06-05T10:41:25.042995+00:00"
+}

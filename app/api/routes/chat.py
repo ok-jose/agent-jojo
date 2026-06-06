@@ -1,0 +1,235 @@
+"""对话 API：非流式与流式输出。"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import AsyncIterator
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from loguru import logger
+from openai import AsyncOpenAI
+
+from app.config import get_settings
+from app.core.intent.recognizer import IntentRecognizer
+from app.infrastructure.llm.model_router import ModelConfig, ModelRouter
+from app.infrastructure.trace.tracer import Tracer
+from app.models.schemas import ChatMessage, ChatRequest, ChatResponse
+
+router = APIRouter(tags=["chat"])
+
+_tracer = Tracer()
+_intent = IntentRecognizer()
+
+# 模型路由器单例：避免每个请求都重建 AsyncOpenAI 客户端与熔断器。
+# 配置变更（如轮换 key、重启服务）才会重新构建，常规运行下是稳态。
+_router_singleton: ModelRouter | None = None
+
+
+def _get_router() -> ModelRouter:
+    """懒加载获取模型路由器单例。"""
+    global _router_singleton
+    if _router_singleton is None:
+        settings = get_settings()
+        if not settings.openai_api_key:
+            raise HTTPException(
+                status_code=503,
+                detail="未配置 OPENAI_API_KEY，无法调用模型",
+            )
+        cfg = ModelConfig(
+            model_id=settings.openai_model,
+            api_key=settings.openai_api_key,
+            base_url=settings.openai_api_base or None,
+            priority=0,
+            weight=1.0,
+        )
+        _router_singleton = ModelRouter([cfg])
+    return _router_singleton
+
+
+def _build_router() -> ModelRouter:
+    """兼容旧调用：返回路由器单例。"""
+    return _get_router()
+
+
+async def _try_rag_path(
+    request: Request,
+    user_text: str,
+    history: list[ChatMessage],
+) -> ChatResponse | None:
+    """尝试走 RAG 链路：检索 → 重排 → 生成。失败/无相关文档时返回 None 让调用方走原路径。"""
+    settings = get_settings()
+    if not settings.rag_enabled:
+        return None
+    retriever = getattr(request.app.state, "retriever", None)
+    reranker = getattr(request.app.state, "reranker", None)
+    generator = getattr(request.app.state, "rag_generator", None)
+    if retriever is None or reranker is None or generator is None:
+        return None
+
+    try:
+        # 1) 检索
+        results = await retriever.retrieve(
+            user_text, top_k=settings.rag_top_k_retrieve, mode="hybrid"
+        )
+        if not results:
+            logger.info("RAG 检索无结果，fallback 普通对话")
+            return None
+        # 1.5) 最低相关度阈值：低于阈值判为"问题与知识库无关"，fallback 避免胡答
+        top_score = max(r.score for r in results)
+        if top_score < settings.rag_min_score:
+            logger.info(
+                "RAG 召回最高分 {:.3f} < 阈值 {}，fallback 普通对话",
+                top_score, settings.rag_min_score,
+            )
+            return None
+        # 2) 重排
+        reranked = await reranker.rerank(
+            user_text, results, top_k=settings.rag_top_k_rerank
+        )
+        if not reranked:
+            return None
+        # 3) 生成
+        rag_resp = await generator.generate(
+            user_text, reranked, [m.model_dump() for m in history]
+        )
+        return ChatResponse(
+            id=str(uuid.uuid4()),
+            model=rag_resp.model or settings.openai_model,
+            content=rag_resp.answer,
+            trace_id=None,
+            usage=None,
+            citations=rag_resp.citations,
+            retrieved_chunks=rag_resp.raw_contexts,
+            rag_used=True,
+        )
+    except Exception as exc:
+        logger.exception("RAG 路径失败，fallback 普通对话: {}", exc)
+        return None
+
+
+@router.post("/chat", response_model=ChatResponse)
+async def chat(request: Request, payload: ChatRequest) -> ChatResponse:
+    """非流式对话：先尝试 RAG 路径（命中相关文档则带引用），无相关文档时 fallback 普通 LLM 对话。"""
+    trace_id = str(uuid.uuid4())
+    span = _tracer.start_trace(trace_id, "chat")
+
+    try:
+        user_text = payload.messages[-1].content if payload.messages else ""
+        history = payload.messages[:-1] if payload.messages else []
+
+        # 意图识别（用于 RAG 触发 + 普通对话的澄清注入）
+        intent = await _intent.recognize(user_text)
+        clarify = await _intent.clarify(user_text, intent)
+        logger.info(
+            "意图 intent={} conf={} sub={}",
+            intent.intent,
+            intent.confidence,
+            intent.sub_intent,
+        )
+
+        # 路径 1：RAG 链路（仅当客户端 use_rag=True 时尝试）
+        if payload.use_rag:
+            rag_response = await _try_rag_path(request, user_text, history)
+            if rag_response is not None:
+                rag_response.trace_id = trace_id
+                chunk_count = len(rag_response.retrieved_chunks or [])
+                _tracer.end_span(span, result={"mode": "rag", "chunks": chunk_count})
+                return rag_response
+            logger.info("RAG 未命中，fallback 普通对话")
+
+        # 路径 2：普通 LLM 对话（无 RAG 命中时 fallback）
+        router_llm = _build_router()
+        messages = [m.model_dump() for m in payload.messages]
+        if clarify and intent.confidence < _intent.confidence_threshold:
+            messages.append(
+                {
+                    "role": "system",
+                    "content": f"（系统提示：{clarify}）",
+                }
+            )
+
+        resp = await router_llm.chat(
+            messages,
+            model_preference=payload.model,
+            temperature=payload.temperature,
+            max_tokens=payload.max_tokens,
+        )
+
+        _tracer.end_span(
+            span,
+            result={"model": resp.model_id, "usage": resp.usage, "mode": "fallback_llm"},
+        )
+
+        return ChatResponse(
+            id=str(uuid.uuid4()),
+            model=resp.model_id,
+            content=resp.content,
+            trace_id=trace_id,
+            usage=resp.usage,
+            rag_used=False,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("chat 失败: {}", exc)
+        _tracer.end_span(span, error=str(exc))
+        raise HTTPException(status_code=500, detail=f"对话失败: {exc!s}") from exc
+
+
+async def _stream_generator(
+    request: ChatRequest,
+    trace_id: str,
+) -> AsyncIterator[bytes]:
+    """SSE 风格流：每行 data: {json}\\n\\n。"""
+    settings = get_settings()
+    if not settings.openai_api_key:
+        payload = json.dumps({"error": "未配置 API Key"}, ensure_ascii=False).encode()
+        yield b"data: " + payload + b"\n\n"
+        return
+
+    client = AsyncOpenAI(
+        api_key=settings.openai_api_key,
+        base_url=settings.openai_api_base or None,
+        timeout=httpx.Timeout(600.0, connect=30.0),
+    )
+    messages = [m.model_dump() for m in request.messages]
+    model = request.model or settings.openai_model
+
+    try:
+        stream = await client.chat.completions.create(
+            model=model,
+            messages=messages,  # type: ignore[arg-type]
+            temperature=request.temperature,
+            max_tokens=request.max_tokens,
+            stream=True,
+        )
+        async for chunk in stream:  # type: ignore[union-attr]
+            delta = chunk.choices[0].delta.content if chunk.choices else None
+            if delta:
+                event = {"content": delta, "trace_id": trace_id}
+                yield b"data: " + json.dumps(event, ensure_ascii=False).encode() + b"\n\n"
+        yield b"data: " + json.dumps({"done": True}, ensure_ascii=False).encode() + b"\n\n"
+    except Exception as exc:
+        logger.exception("chat_stream 失败: {}", exc)
+        yield b"data: " + json.dumps({"error": str(exc)}, ensure_ascii=False).encode() + b"\n\n"
+
+
+@router.post("/chat/stream")
+async def chat_stream(request: ChatRequest) -> StreamingResponse:
+    """流式输出（Server-Sent Events 兼容格式）。"""
+    trace_id = str(uuid.uuid4())
+    span = _tracer.start_trace(trace_id, "chat_stream")
+    _tracer.end_span(span, result={"mode": "stream"})
+
+    return StreamingResponse(
+        _stream_generator(request, trace_id),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Trace-Id": trace_id,
+        },
+    )
