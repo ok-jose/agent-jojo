@@ -1,5 +1,6 @@
-"""Agent 编排核心模块：编排器、ReAct、规划与反思。"""
+"""Agent 编排核心模块：编排器、ReAct、规划、反思与评估。"""
 
+from .evaluator import EvaluationReport, EvaluatorConfig, OutputEvaluator, quick_score
 from .orchestrator import AgentOrchestrator, AgentResponse, IntentContext
 from .planner import PlannerAgent, SubTask
 from .react_agent import AgentResult, ReActAgent
@@ -15,4 +16,8 @@ __all__ = [
     "SubTask",
     "ReflectionAgent",
     "ReflectionReport",
+    "OutputEvaluator",
+    "EvaluatorConfig",
+    "EvaluationReport",
+    "quick_score",
 ]

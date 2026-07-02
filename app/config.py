@@ -1,9 +1,46 @@
 """应用配置：基于 pydantic-settings，支持环境变量与 .env 文件。"""
 
 from functools import lru_cache
+from typing import Any
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class EvaluatorSettings(BaseSettings):
+    """OutputEvaluator 阈值配置。
+
+    环境变量前缀 EVAL_，例：EVAL_PASS_SCORE=80。
+    嵌套字段在 pydantic-settings v2 中以 "__" 分隔：EVAL__PASS_SCORE=80。
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="EVAL_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    enabled: bool = Field(default=True, description="是否启用规则化评估")
+    pass_score: int = Field(default=70, ge=0, le=100, description="通过分（≥ 即视为 pass）")
+    min_answer_length: int = Field(default=1, ge=0, description="最小答案字符数")
+    max_answer_length: int = Field(default=8000, ge=1, description="最大答案字符数")
+    max_step_count: int = Field(default=30, ge=1, description="单次执行步骤数上限")
+    fallback_failure_score: int = Field(
+        default=40, ge=0, le=100, description="触发降级但仍失败时的兜底分（预留）"
+    )
+    degraded_score: int = Field(
+        default=70, ge=0, le=100, description="降级成功时的减分基准（预留）"
+    )
+
+    @model_validator(mode="after")
+    def _validate_bounds(self) -> "EvaluatorSettings":
+        if self.min_answer_length > self.max_answer_length:
+            raise ValueError(
+                f"min_answer_length ({self.min_answer_length}) 不能大于 "
+                f"max_answer_length ({self.max_answer_length})"
+            )
+        return self
 
 
 class Settings(BaseSettings):
@@ -80,6 +117,34 @@ class Settings(BaseSettings):
     )
 
     log_level: str = Field(default="INFO", description="日志级别")
+
+    # OutputEvaluator 阈值（嵌套配置）
+    # 注意：default_factory=EvaluatorSettings() 会"快照"默认值导致 env 不生效；
+    # 用 model_validator(mode="before") 模式让 pydantic 自己从 env 构造嵌套实例。
+    evaluator: EvaluatorSettings | None = Field(
+        default=None,
+        description="OutputEvaluator 阈值集合（env 前缀 EVAL_，嵌套用 __）",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _init_nested_settings(cls, data: Any) -> Any:
+        """从 env 构造嵌套 Settings 实例。
+
+        pydantic-settings v2 对 `default_factory` 的嵌套 Settings **不会**
+        自动从环境变量注入；这里用 mode="before" 在主 Settings 校验前
+        手动从 env 构造 EvaluatorSettings，使 EVAL__PASS_SCORE 等生效。
+        """
+        if isinstance(data, dict):
+            if data.get("evaluator") is None:
+                data["evaluator"] = EvaluatorSettings()
+        return data
+
+    @model_validator(mode="after")
+    def _ensure_evaluator(self) -> "Settings":
+        if self.evaluator is None:
+            self.evaluator = EvaluatorSettings()
+        return self
 
 
 @lru_cache

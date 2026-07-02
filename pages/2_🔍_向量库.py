@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import streamlit as st
-from pymilvus import connections, Collection
+from pymilvus import Collection, connections
 
 st.set_page_config(page_title="向量库查看", page_icon="🔍", layout="wide")
 st.title("🔍 Milvus 向量库查看器")

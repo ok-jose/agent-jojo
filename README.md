@@ -81,7 +81,67 @@ graph TB
 
 ---
 
-## 3. 设计原则
+## 3. Harness Engine 视角
+
+把 `app/core/agent/` 当成一个**完整的 Agent Harness Engine**：从用户 query 进来、到 Final Answer 出去，途中经过意图分发 → 推理循环 → 工具调用 → 反思 → 评估五条核心流水线。
+
+```mermaid
+flowchart LR
+    User([user query]) --> Intent[IntentRecognizer<br/>意图 + 槽位]
+    Intent -->|preferred_mode| Orch[AgentOrchestrator]
+    Orch -->|mode=react| ReAct[ReActAgent<br/>Thought→Action→Obs]
+    Orch -->|mode=plan_execute| Planner[PlannerAgent<br/>subtask + replan]
+    ReAct --> Tools[ToolRegistry<br/>registry + router]
+    Planner --> Tools
+    Tools --> ReAct
+    Tools --> Planner
+    ReAct --> Eval[OutputEvaluator<br/>规则化打分]
+    Planner --> Eval
+    Eval -->|passed| Reflect[ReflectionAgent<br/>LLM 评审]
+    Eval -->|hard_failed| Skip[跳过反思<br/>节省 token]
+    Reflect --> Resp([AgentResponse<br/>answer + trace + report])
+    Skip --> Resp
+
+    ReAct -.记忆.-> Mem[(Memory<br/>short + long)]
+    Planner -.记忆.-> Mem
+    Reflect -.评估快照.-> Trace[(Tracer<br/>span + event)]
+
+    classDef gate fill:#fff3cd,stroke:#856404;
+    classDef engine fill:#d1ecf1,stroke:#0c5460;
+    class Eval,Reflect gate
+    class ReAct,Planner,Intent,Orch engine
+```
+
+**关键设计点**：
+
+| 流水线 | 模块 | 作用 | 失败处理 |
+| --- | --- | --- | --- |
+| 意图分发 | `core/intent/recognizer.py` | 树形分类 + 置信度 + 槽位 | 置信度低 → 触发澄清 |
+| 推理循环 | `core/agent/{react_agent,planner}.py` | ReAct 逐步 / Plan-and-Execute 拆解 | 达 max_steps → 报错 |
+| 工具调用 | `core/tools/{base,registry,router}.py` | Schema 校验 + 名称路由 + 异常捕获 | 工具不存在 → 提示换工具 |
+| 反思（LLM） | `core/agent/reflection.py` | JSON 审查 quality / hallucination / completeness | 解析失败 → 保守评分 |
+| 评估（规则） | `core/agent/evaluator.py` | 8 维加权打分（25+10+20+10+15+10-10-25=100）| hard_failed → 跳过反思 |
+| 降级 | `AgentOrchestrator.run` | plan_execute 失败 → 自动回退 ReAct | 标记 `degraded=True` |
+| 可观测 | `infrastructure/trace/tracer.py` | trace_id + span + event | — |
+
+**Evaluator 8 维打分**（硬上限 / 硬下限均归一化到 0~100）：
+
+| 维度 | 权重 | 检查内容 |
+| --- | --- | --- |
+| `answer_present` | +25 | 答案非空且 ≥ `min_answer_length` |
+| `answer_length` | +10 | 长度 ≤ `max_answer_length`（默认 8000） |
+| `no_error_phrase` | +20 | 不含 "I don't know / 未得到 Final Answer" 等失败信号 |
+| `step_count_ok` | +10 | 步骤数 ≤ `max_step_count`（默认 30） |
+| `tool_parse_ok` | +15 | 步骤中无 `parse_error` |
+| `success_flag` | +10 | `success=True` |
+| `degradation_pen` | -10 | 触发 plan→react 降级时减分 |
+| `fallback_pen` | -25 | `error` 含 fallback 失败信号时减分 |
+
+**Evaluator 用作 cheap gate**：规则评估 `hard_failed=True` 时跳过 LLM 反思，省 token；非失败但 `score < pass_score` 时仍跑反思做语义级判断。
+
+---
+
+## 4. 设计原则
 
 | # | 原则 | 体现 |
 | --- | --- | --- |
@@ -93,7 +153,7 @@ graph TB
 
 ---
 
-## 4. 技术栈
+## 5. 技术栈
 
 | 类别 | 技术 | 版本 |
 | --- | --- | --- |
@@ -112,7 +172,7 @@ graph TB
 
 ---
 
-## 5. 快速开始
+## 6. 快速开始
 
 ### 前置条件
 
@@ -169,15 +229,14 @@ curl -X POST http://127.0.0.1:8000/api/v1/chat -H "Content-Type: application/jso
 
 ---
 
-## 6. 项目结构
-
+## 7. 项目结构
 ```
 agent-jojo/
 ├── app/
 │   ├── main.py · config.py             # FastAPI 入口 + 配置
 │   ├── api/routes/                     # chat / document / health
 │   ├── core/
-│   │   ├── agent/                      # Orchestrator + ReAct + Planner + Reflection
+│   │   ├── agent/                      # Orchestrator + ReAct + Planner + Reflection + **Evaluator**
 │   │   ├── intent/                     # 树形分类 + 置信度 + 澄清引导
 │   │   ├── rag/                        # 向量 + BM25 + RRF + 重排 + 生成
 │   │   ├── memory/                     # 短期（Redis）+ 长期（向量）
@@ -187,17 +246,18 @@ agent-jojo/
 │   │   ├── vectordb/ · cache/ · database/  # Milvus · Redis · PostgreSQL async
 │   │   └── trace/                      # Tracer（span + event）
 │   ├── etl/                            # parser + chunker + pipeline
-│   └── models/                         # Pydantic schemas + enums
+│   ├── models/                         # Pydantic schemas + enums
+│   └── agents/                         # **业务 Agent 示例**：cs_agent（客服） + hr_agent（HR 招聘） + _base 公共骨架
 ├── web.py                              # Streamlit 前端
 ├── pyproject.toml · docker-compose.yml · .env.example
-├── tests/                              # pytest 单测（72 用例）
+├── tests/                              # pytest 单测（145 用例，含 evaluator + 2 个业务 agent + 真实 LLM 回归）
 ├── scripts/                            # benchmark 等工具脚本
 └── docs/                               # 架构 / 路由策略 / 踩坑等文档
 ```
 
 ---
 
-## 7. API 接口
+## 8. API 接口
 
 所有接口前缀 `/api/v1`：
 
@@ -214,7 +274,7 @@ agent-jojo/
 
 ---
 
-## 8. 设计文档
+## 9. 设计文档
 
 | 文档 | 内容 |
 | --- | --- |
@@ -224,18 +284,19 @@ agent-jojo/
 | [docs/BENCHMARK.md](docs/BENCHMARK.md) | 性能基准报告（P50/P95/P99 + token 成本对比） |
 | [docs/v1_health_check.md](docs/v1_health_check.md) | 项目体检报告 |
 | [docs/orchestrator-guide.md](docs/orchestrator-guide.md) | Orchestrator 三种 Agent 模式 + Protocol 依赖倒置说明 |
+| [docs/SMOKE_TEST_REPORT.md](docs/SMOKE_TEST_REPORT.md) | 业务 Agent 真实 LLM 端到端 smoke 报告：10 个真实 bug + 14 个回归单测 |
 
 ---
 
-## 9. 路线图
+## 10. 路线图
 
 - **v1.1** — 性能 benchmark 扩展多模型对比、Orchestrator 接入 chat 路由、RAG chat 路径补全
-- **v2.0** — 端到端评测集、WebSocket 双工流、文档权限隔离、OTLP trace 导出
+- **v2.0** — 端到端评测集、WebSocket 双工流、文档权限隔离、OTLP trace 导出、**evaluator 接入 trace 历史做趋势监控**
 
 **不会做**：K8s 部署 · 微服务拆分 · 多语言 SDK · 100% 测试覆盖率 · 重写 UI
 
 ---
 
-## 10. License
+## 11. License
 
 MIT

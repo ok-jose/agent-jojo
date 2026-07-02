@@ -207,9 +207,26 @@ async def _stream_generator(
             stream=True,
         )
         async for chunk in stream:  # type: ignore[union-attr]
-            delta = chunk.choices[0].delta.content if chunk.choices else None
-            if delta:
-                event = {"content": delta, "trace_id": trace_id}
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            delta = choice.delta
+
+            # 兼容 reasoning model (qwen3.5、deepseek-r1、o1 等):
+            # - 思考内容在 delta.reasoning
+            # - 实际回答在 delta.content
+            # ollama OpenAI 兼容端点**忽略 think:false**,所以 reasoning 仍会回流
+            # 策略:content 优先;若只有 reasoning,把它当 content 推(避免前端收空)
+            content = delta.content or None
+            reasoning = getattr(delta, "reasoning", None) or None
+
+            if content:
+                event = {"content": content, "trace_id": trace_id}
+                yield b"data: " + json.dumps(event, ensure_ascii=False).encode() + b"\n\n"
+            elif reasoning:
+                # qwen3.5/ds-r1:content 永远空,reasoning 才是真正的回答
+                # 把它当 content 推,前端能正常渲染
+                event = {"content": reasoning, "trace_id": trace_id, "reasoning": True}
                 yield b"data: " + json.dumps(event, ensure_ascii=False).encode() + b"\n\n"
         yield b"data: " + json.dumps({"done": True}, ensure_ascii=False).encode() + b"\n\n"
     except Exception as exc:

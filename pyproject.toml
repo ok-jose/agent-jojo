@@ -63,6 +63,10 @@ select = ["E", "F", "I", "UP"]
 [tool.ruff.lint.per-file-ignores]
 # benchmark.py 含大量中文日志/print 字符串，E501 适当放宽
 "scripts/benchmark.py" = ["E501"]
+# 业务 Agent 单测里大量 mock ReAct 脚本字符串，E501 适当放宽
+"tests/test_*_agent.py" = ["E501"]
+# 业务 Agent prompt 含 few-shot 中文长字符串，E501 适当放宽
+"app/agents/*/prompt.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.11"

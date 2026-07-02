@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
+from app.core.agent.evaluator import EvaluationReport, EvaluatorConfig, OutputEvaluator
 from app.core.agent.planner import PlannerAgent
 from app.core.agent.react_agent import AgentResult, ReActAgent
 from app.core.agent.reflection import ReflectionAgent, ReflectionReport
@@ -104,6 +105,7 @@ class AgentResponse:
     intent: IntentContext
     steps: list[dict[str, Any]] = field(default_factory=list)
     reflection: ReflectionReport | None = None
+    evaluation: EvaluationReport | None = None
     error: str | None = None
     degraded: bool = False
 
@@ -125,6 +127,17 @@ class _LLMAdapter:
 
             return await asyncio.to_thread(fn2, messages, **kwargs)
         raise TypeError("LLM 需实现 acomplete 或 complete")
+
+
+@dataclass
+class _EvalStub:
+    """当 result 为 None 时给 evaluator 的最小输入桩。"""
+
+    success: bool = False
+    final_answer: str = ""
+    steps: list[Any] = field(default_factory=list)
+    error: str | None = "no_result"
+    degraded: bool = False
 
 
 class AgentOrchestrator:
@@ -151,6 +164,30 @@ class AgentOrchestrator:
         self._tracer = tracer
         self._enable_reflection = bool(config.get("enable_reflection", True))
         self._fallback_on_plan_failure = bool(config.get("fallback_react_on_plan_failure", True))
+
+        # evaluator 阈值优先从 settings.evaluator 读取，回退到 config dict 兼容老代码
+        eval_settings: Any = config.get("evaluator_settings")
+        if eval_settings is not None and hasattr(eval_settings, "pass_score"):
+            self._enable_evaluation = bool(getattr(eval_settings, "enabled", True))
+            self._evaluator = OutputEvaluator(
+                EvaluatorConfig(
+                    min_answer_length=int(getattr(eval_settings, "min_answer_length", 1)),
+                    max_answer_length=int(getattr(eval_settings, "max_answer_length", 8000)),
+                    max_step_count=int(getattr(eval_settings, "max_step_count", 30)),
+                    pass_score=int(getattr(eval_settings, "pass_score", 70)),
+                    fallback_failure_score=int(
+                        getattr(eval_settings, "fallback_failure_score", 40)
+                    ),
+                    degraded_score=int(getattr(eval_settings, "degraded_score", 70)),
+                )
+            )
+        else:
+            self._enable_evaluation = bool(config.get("enable_evaluation", True))
+            self._evaluator = OutputEvaluator(
+                EvaluatorConfig(
+                    pass_score=int(config.get("evaluator_pass_score", 70)),
+                )
+            )
 
     def _tool_names(self, intent: IntentContext) -> list[str]:
         all_names = self._tools.list_tool_names()
@@ -223,8 +260,37 @@ class AgentOrchestrator:
             answer = (result.final_answer if result else "") or ""
             success = bool(result and result.success)
 
+            # 规则化评估（cheap gate），先于 reflection 执行
+            evaluation_report: EvaluationReport | None = None
+            if self._enable_evaluation:
+                try:
+                    eval_target: Any = result or _EvalStub(answer)
+                    evaluation_report = self._evaluator.evaluate(eval_target)
+                    self._tracer.log_event(
+                        trace_id,
+                        "evaluation.done",
+                        {
+                            "score": evaluation_report.score,
+                            "passed": evaluation_report.passed,
+                            "hard_failed": evaluation_report.hard_failed,
+                        },
+                    )
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("评估阶段失败，已跳过: %s", e)
+                    self._tracer.log_event(trace_id, "evaluation.skipped", {"error": str(e)})
+
             reflection_report: ReflectionReport | None = None
-            if self._enable_reflection and answer:
+            # 仅当规则评估通过（或无评估）时才跑昂贵的 LLM 反思
+            skip_reflection_due_to_eval = (
+                evaluation_report is not None
+                and not evaluation_report.passed
+                and evaluation_report.hard_failed
+            )
+            if (
+                self._enable_reflection
+                and answer
+                and not skip_reflection_due_to_eval
+            ):
                 try:
                     reflection_report = await self._run_reflection(
                         user_input,
@@ -235,6 +301,12 @@ class AgentOrchestrator:
                 except Exception as e:  # noqa: BLE001
                     logger.warning("反思阶段失败，已跳过: %s", e)
                     self._tracer.log_event(trace_id, "reflection.skipped", {"error": str(e)})
+            elif skip_reflection_due_to_eval:
+                self._tracer.log_event(
+                    trace_id,
+                    "reflection.skipped",
+                    {"reason": "evaluation_hard_failed"},
+                )
 
             resp = AgentResponse(
                 answer=answer,
@@ -244,6 +316,7 @@ class AgentOrchestrator:
                 intent=intent_ctx,
                 steps=steps,
                 reflection=reflection_report,
+                evaluation=evaluation_report,
                 error=result.error if result and not success else None,
                 degraded=degraded,
             )
