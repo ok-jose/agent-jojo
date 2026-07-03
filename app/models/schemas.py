@@ -182,3 +182,86 @@ class AgentListResponse(BaseModel):
 
     agents: list[AgentListItem]
     total: int
+
+
+# ---------------------------------------------------------------------------
+# AgentOrchestrator（v0.2.1 编排器 HTTP 暴露）
+# ---------------------------------------------------------------------------
+class IntentContextDTO(BaseModel):
+    """意图识别结果 DTO（与 orchestrator.IntentContext 一一对应）。"""
+
+    intent: str = Field(default="general", description="意图名")
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0, description="意图置信度")
+    slots: dict[str, Any] = Field(default_factory=dict, description="抽取出的槽位")
+    preferred_mode: str | None = Field(
+        default=None,
+        description="意图指定的编排模式：react | plan_execute | None（不指定则用 request.mode）",
+    )
+    allowed_tools: list[str] | None = Field(
+        default=None,
+        description="允许使用的工具子集；None 表示全部可用",
+    )
+
+
+class ReflectionReportDTO(BaseModel):
+    """LLM 反思报告 DTO（由 orchestrator.ReflectionReport dataclass 转换）。"""
+
+    quality_score: int = Field(ge=0, le=100, description="整体质量分 0-100")
+    is_complete: bool = Field(description="是否回答完整")
+    likely_hallucination: bool = Field(description="是否疑似幻觉")
+    hallucination_reasons: list[str] = Field(default_factory=list, description="幻觉嫌疑点")
+    completeness_notes: str = Field(default="", description="完整性说明")
+    suggestions: list[str] = Field(default_factory=list, description="改进建议")
+    summary: str = Field(default="", description="反思摘要")
+    raw_model_output: str | None = Field(default=None, description="反思模型原始输出")
+    parse_error: str | None = Field(default=None, description="解析失败原因")
+
+
+class OrchestratorInvokeRequest(BaseModel):
+    """编排器调用请求。"""
+
+    query: str = Field(min_length=1, description="用户输入")
+    session_id: str = Field(description="会话 ID；同 session_id 共享记忆")
+    mode: str = Field(
+        default="react",
+        pattern="^(react|plan_execute)$",
+        description="编排模式：react | plan_execute",
+    )
+    intent: IntentContextDTO | None = Field(
+        default=None,
+        description="可选的意图上下文（由上游 NLU 注入；缺省时使用 general）",
+    )
+
+
+class OrchestratorInvokeResponse(BaseModel):
+    """编排器调用响应。
+
+    字段顺序按"先返回核心结果"排：answer → mode_used → success → trace_id。
+    """
+
+    answer: str = Field(description="最终答案文本")
+    mode_used: str = Field(description="实际使用的编排模式（plan_execute 降级时为 react）")
+    success: bool = Field(description="是否成功产出答案")
+    trace_id: str = Field(description="链路追踪 ID")
+    intent: IntentContextDTO = Field(description="实际使用的意图上下文")
+    steps: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="ReAct / Plan-Execute 步骤明细（phase / thought / action / observation）",
+    )
+    reflection: ReflectionReportDTO | None = Field(
+        default=None,
+        description="LLM 反思报告（enable_reflection=True 时填充）",
+    )
+    evaluation: EvaluationReportDTO | None = Field(
+        default=None,
+        description="OutputEvaluator 8 维打分（始终填充）",
+    )
+    error: str | None = Field(default=None, description="错误信息（成功时为 None）")
+    degraded: bool = Field(
+        default=False,
+        description="是否经历过模式降级（plan_execute → react）",
+    )
+    events: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="编排器 log_event 流（orchestrator.start / react.begin / evaluation.done …）",
+    )

@@ -126,6 +126,34 @@ class Settings(BaseSettings):
         description="OutputEvaluator 阈值集合（env 前缀 EVAL_，嵌套用 __）",
     )
 
+    # AgentOrchestrator 运行时配置（默认值与 orchestrator.py 硬编码一致，避免回归）
+    enable_reflection: bool = Field(
+        default=False,
+        description="是否启用 LLM 反思（开启后单次请求会多一次 LLM 调用）",
+    )
+    fallback_react_on_plan_failure: bool = Field(
+        default=True,
+        description="plan_execute 失败时是否自动降级到 ReAct",
+    )
+    react_max_steps: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="ReAct 循环最大步数",
+    )
+    max_replan_attempts: int = Field(
+        default=2,
+        ge=0,
+        le=5,
+        description="Plan-and-Execute 规划失败后最大重规划次数",
+    )
+    reflection_min_quality: int = Field(
+        default=60,
+        ge=0,
+        le=100,
+        description="Reflection 通过分数阈值",
+    )
+
     @model_validator(mode="before")
     @classmethod
     def _init_nested_settings(cls, data: Any) -> Any:
