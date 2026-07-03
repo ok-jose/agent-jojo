@@ -44,7 +44,9 @@ async def test_search_by_skill_with_min_years_filter():
 async def test_search_no_skill_returns_error():
     tool = SearchCandidatesTool()
     out = await tool.execute()
-    assert "skill 不能为空" in out
+    # v0.2.2: 不再硬要求 skill,缺所有关键词时报通用错误,引导 LLM 找岗位要求
+    assert "搜索关键词" in out or "skill" in out
+    assert "错误" in out
 
 
 @pytest.mark.asyncio

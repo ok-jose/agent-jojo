@@ -110,11 +110,15 @@ class SearchCandidatesTool(BaseTool):
         ]
 
     async def execute(self, **kwargs: Any) -> str:
-        # 兼容多种字段名
+        # 兼容多种字段名:skill / keyword / query / candidate_name / name
+        # 实际场景里 LLM 经常先拿到候选人姓名(从上下文),此时应允许按姓名搜,
+        # 而不是直接报"skill 不能为空"让 LLM 卡死。后续 130-134 行的 elif 分支会兜住 name 匹配。
         skill: str = str(
             kwargs.get("skill")
             or kwargs.get("keyword")
             or kwargs.get("query")
+            or kwargs.get("candidate_name")
+            or kwargs.get("name")
             or ""
         ).strip()
         min_years_raw = kwargs.get("min_years") or kwargs.get("minYears") or 0
@@ -123,7 +127,10 @@ class SearchCandidatesTool(BaseTool):
         max_results: int = int(max_results_raw) if max_results_raw else 5
 
         if not skill:
-            return "错误: skill 不能为空。"
+            return (
+                "错误: 至少需要提供一个搜索关键词(skill / candidate_name / name 之一)。"
+                "可调用 get_position_status 先查岗位要求,再按要求搜技能关键词。"
+            )
 
         skill_l = skill.lower()
         matches: list[dict[str, Any]] = []

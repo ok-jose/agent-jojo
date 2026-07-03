@@ -218,36 +218,47 @@ if st.session_state.call_mode == "编排器":
                 or None,
             }
 
-with st.form("invoke_form", clear_on_submit=False):
-    cols = st.columns([4, 1])
-    with cols[0]:
-        query = st.text_area("用户输入", height=90, placeholder="输入问题后点『运行』")
-    with cols[1]:
-        st.write("")
-        st.write("")
-        run = st.form_submit_button("▶ 运行", use_container_width=True, type="primary")
-        clear = st.form_submit_button("清空输入", use_container_width=True)
+cols = st.columns([4, 1])
+# text_area 不设 key,改用 value 参数(每次 rerun 由 preset_callback 控制)
+# 原因:Streamlit 1.30+ 禁止 widget 实例化后修改对应的 st.session_state[key],
+# 设 key 会让 preset / clear 写不进去
+with cols[0]:
+    query = st.text_area(
+        "用户输入",
+        height=90,
+        placeholder="输入问题后点『运行』",
+        value=st.session_state.get("_query_value", ""),
+    )
+with cols[1]:
+    st.write("")
+    st.write("")
+    run = st.button("▶ 运行", use_container_width=True, type="primary", key="run_btn")
+    clear = st.button("清空输入", use_container_width=True, key="clear_btn")
 
-# 快速试用按钮必须在 st.form() 之外 —— st.button 不能写在 form 里
-# (form 里只能有 st.form_submit_button,这是 Streamlit 的设计约束)
+
+# 快速试用按钮:用 on_click callback 写 _query_value(避免 widget key 冲突)
+def _apply_preset(p: str) -> None:
+    st.session_state["_query_value"] = p
+
+
+def _clear_query() -> None:
+    st.session_state["_query_value"] = ""
+
+
 if presets:
     st.caption("💡 快速试用:")
     pcols = st.columns(len(presets))
     for i, p in enumerate(presets):
-        if pcols[i].button(p, key=f"preset_{i}", use_container_width=True):
-            st.session_state["_preset_query"] = p
-            st.rerun()
-
-# preset 点击后回填到 textarea
-if "_preset_query" in st.session_state:
-    st.session_state["invoke_form_query_filler"] = st.session_state.pop("_preset_query")
+        pcols[i].button(
+            p, key=f"preset_{i}", use_container_width=True, on_click=_apply_preset, args=(p,)
+        )
 
 if clear:
-    st.rerun()
+    _clear_query()
 
 # 表单提交
 if run:
-    if not query.strip():
+    if not (query or "").strip():
         st.warning("请输入问题")
     else:
         spinner_msg = "运行中…(最长 3 分钟)"
