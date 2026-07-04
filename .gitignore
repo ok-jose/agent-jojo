@@ -60,3 +60,4 @@ uploads/*
 # .env 备份（自动备份含真实 key，绝不 commit）
 .env.bak.*
 *.bak
+.claude/
