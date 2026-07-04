@@ -149,7 +149,7 @@ async def test_end_to_end_order_query_with_mock_llm():
     scripted = [
         "Thought: 用户报了订单号，先查一下。\n"
         "Action: lookup_order\n"
-        "Action Input: {\"order_id\": \"12345\"}\n",
+        'Action Input: {"order_id": "12345"}\n',
         "Thought: 拿到订单信息了。\n"
         "Final Answer: 您的订单 12345 已发货，顺丰快递，预计 2026-06-12 送达。",
     ]
@@ -169,9 +169,8 @@ async def test_end_to_end_escalate_only():
     scripted = [
         "Thought: 用户要求转人工，直接转。\n"
         "Action: escalate_to_human\n"
-        "Action Input: {\"reason\": \"用户主动要求\"}\n",
-        "Thought: 转人工完成。\n"
-        "Final Answer: 已为您转接人工客服，预计 5 分钟内接入。",
+        'Action Input: {"reason": "用户主动要求"}\n',
+        "Thought: 转人工完成。\nFinal Answer: 已为您转接人工客服，预计 5 分钟内接入。",
     ]
     agent = build_mock_agent(scripted=scripted)
     resp = await agent.run("我要投诉，转人工")

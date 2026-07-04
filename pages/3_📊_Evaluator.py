@@ -6,6 +6,7 @@
 - 调单个输入（答案内容、步骤数、降级标志）看对各维度的影响
 - 给一份可分享的"对照表"——拿这个页给面试官演示很直观
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -23,8 +24,7 @@ st.set_page_config(
 )
 st.title("📊 OutputEvaluator 调试器")
 st.caption(
-    "不依赖后端 API：构造 mock AgentResponse → 调 OutputEvaluator → "
-    "可视化各维度得分与硬失败触发。"
+    "不依赖后端 API：构造 mock AgentResponse → 调 OutputEvaluator → 可视化各维度得分与硬失败触发。"
 )
 
 
@@ -52,15 +52,11 @@ with st.sidebar:
 
     enabled = st.toggle("启用 Evaluator", value=default_es.enabled)
     pass_score = st.slider("pass_score", 0, 100, default_es.pass_score)
-    min_answer_length = st.number_input(
-        "min_answer_length", 0, 100, default_es.min_answer_length
-    )
+    min_answer_length = st.number_input("min_answer_length", 0, 100, default_es.min_answer_length)
     max_answer_length = st.number_input(
         "max_answer_length", 100, 50000, default_es.max_answer_length, step=100
     )
-    max_step_count = st.number_input(
-        "max_step_count", 1, 200, default_es.max_step_count
-    )
+    max_step_count = st.number_input("max_step_count", 1, 200, default_es.max_step_count)
 
     st.divider()
     st.caption("📌 来自 settings.evaluator 当前实际值：")
@@ -151,10 +147,13 @@ if preset != "（自定义）":
     parse_error_count = sum(
         1
         for s in mock.steps
-        if (isinstance(s, dict) and (
-            "parse_error" in s
-            or (isinstance(s.get("parsed"), dict) and "parse_error" in s["parsed"])
-        ))
+        if (
+            isinstance(s, dict)
+            and (
+                "parse_error" in s
+                or (isinstance(s.get("parsed"), dict) and "parse_error" in s["parsed"])
+            )
+        )
     )
 else:
     answer_input = ""
@@ -230,10 +229,7 @@ st.subheader("3️⃣ 各维度检查明细")
 for c in report.checks:
     icon = "✅" if c["ok"] else "❌"
     weight_str = f"{c['weight']:+d}"
-    st.markdown(
-        f"{icon} **{c['id']}** · 权重 `{weight_str}`  \n"
-        f"　　{c['detail']}"
-    )
+    st.markdown(f"{icon} **{c['id']}** · 权重 `{weight_str}`  \n　　{c['detail']}")
 
 # 改进建议
 if report.suggestions:
@@ -290,9 +286,7 @@ st.dataframe(
     batch_results,
     column_config={
         "preset": "预设",
-        "score": st.column_config.ProgressColumn(
-            "分数", min_value=0, max_value=100, format="%d"
-        ),
+        "score": st.column_config.ProgressColumn("分数", min_value=0, max_value=100, format="%d"),
         "passed": st.column_config.CheckboxColumn("通过"),
         "hard_failed": st.column_config.CheckboxColumn("硬失败"),
     },

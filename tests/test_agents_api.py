@@ -5,6 +5,7 @@
 - 不构造真实 ModelRouter：monkeypatch _get_router 返回 MockModelRouter
 - 用 httpx.AsyncClient + ASGITransport 测 FastAPI（modern async 测试风格）
 """
+
 from __future__ import annotations
 
 from typing import Any

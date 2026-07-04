@@ -4,6 +4,7 @@
 把异步 HTTP 调用包装成 sentence-transformers 风格的同步 `embed_query` 接口，
 对项目里现有的 `EmbeddingProtocol` 透明。
 """
+
 from __future__ import annotations
 
 import asyncio

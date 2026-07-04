@@ -101,9 +101,7 @@ def test_degraded_path_penalizes_score():
     base = _FakeOutput(final_answer="ok", steps=[{"phase": "react"}])
     base_report = OutputEvaluator().evaluate(base)
 
-    degraded = _FakeOutput(
-        final_answer="ok", steps=[{"phase": "react"}], degraded=True
-    )
+    degraded = _FakeOutput(final_answer="ok", steps=[{"phase": "react"}], degraded=True)
     degraded_report = OutputEvaluator().evaluate(degraded)
     assert degraded_report.score < base_report.score
 

@@ -7,6 +7,7 @@
 - check_position_status: 查岗位招聘进度
 - escalate_to_recruiter: 转招聘 HR（mock 工单）
 """
+
 from __future__ import annotations
 
 import uuid
@@ -179,12 +180,11 @@ class GetCandidateDetailTool(BaseTool):
         ]
 
     async def execute(self, **kwargs: Any) -> str:
-        cid: str = str(
-            kwargs.get("candidate_id")
-            or kwargs.get("candidateId")
-            or kwargs.get("id")
-            or ""
-        ).strip().lower()
+        cid: str = (
+            str(kwargs.get("candidate_id") or kwargs.get("candidateId") or kwargs.get("id") or "")
+            .strip()
+            .lower()
+        )
         c = _MOCK_CANDIDATES.get(cid)
         if c is None:
             return (
@@ -209,9 +209,7 @@ class ScheduleInterviewTool(BaseTool):
     """为候选人排面试（mock：返回排期回执）。"""
 
     name = "schedule_interview"
-    description = (
-        "为候选人排面试，需提供 candidate_id、position_id、preferred_time（ISO 8601）。"
-    )
+    description = "为候选人排面试，需提供 candidate_id、position_id、preferred_time（ISO 8601）。"
 
     def __init__(self) -> None:
         super().__init__()
@@ -237,21 +235,10 @@ class ScheduleInterviewTool(BaseTool):
         ]
 
     async def execute(self, **kwargs: Any) -> str:
-        cid: str = str(
-            kwargs.get("candidate_id")
-            or kwargs.get("candidateId")
-            or ""
-        ).strip()
-        pid: str = str(
-            kwargs.get("position_id")
-            or kwargs.get("positionId")
-            or ""
-        ).strip()
+        cid: str = str(kwargs.get("candidate_id") or kwargs.get("candidateId") or "").strip()
+        pid: str = str(kwargs.get("position_id") or kwargs.get("positionId") or "").strip()
         pt: str = str(
-            kwargs.get("preferred_time")
-            or kwargs.get("preferredTime")
-            or kwargs.get("time")
-            or ""
+            kwargs.get("preferred_time") or kwargs.get("preferredTime") or kwargs.get("time") or ""
         ).strip()
 
         if not all([cid, pid, pt]):
@@ -294,11 +281,7 @@ class CheckPositionStatusTool(BaseTool):
         ]
 
     async def execute(self, **kwargs: Any) -> str:
-        pid: str = str(
-            kwargs.get("position_id")
-            or kwargs.get("positionId")
-            or ""
-        ).strip()
+        pid: str = str(kwargs.get("position_id") or kwargs.get("positionId") or "").strip()
         p = _MOCK_POSITIONS.get(pid)
         if p is None:
             return f"未找到岗位 [{pid}]。"
@@ -334,10 +317,7 @@ class EscalateToRecruiterTool(BaseTool):
     async def execute(self, **kwargs: Any) -> str:
         reason: str = str(kwargs.get("reason", "")).strip() or "未提供原因"
         ticket = f"HR-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}"
-        return (
-            f"✅ 已创建 HR 工单 {ticket}，招聘 HR 会在 1 个工作日内联系。\n"
-            f"原因: {reason}"
-        )
+        return f"✅ 已创建 HR 工单 {ticket}，招聘 HR 会在 1 个工作日内联系。\n原因: {reason}"
 
 
 # ---------------------------------------------------------------------------

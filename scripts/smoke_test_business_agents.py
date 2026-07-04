@@ -21,6 +21,7 @@
     uv run python scripts/smoke_test_business_agents.py --verbose
     # 打印每一步 LLM 原始输出
 """
+
 from __future__ import annotations
 
 import argparse
@@ -185,9 +186,7 @@ def evaluate_case(case: SmokeCase, resp) -> tuple[bool, list[str]]:
 
     # 1) 意图命中
     if resp.intent != case.expected_intent:
-        notes.append(
-            f"❌ 意图不符：期望 '{case.expected_intent}' 实际 '{resp.intent}'"
-        )
+        notes.append(f"❌ 意图不符：期望 '{case.expected_intent}' 实际 '{resp.intent}'")
 
     # 2) 工具命中（如果期望，至少调过一个）
     for expected_tool in case.expect_tools:
@@ -205,9 +204,7 @@ def evaluate_case(case: SmokeCase, resp) -> tuple[bool, list[str]]:
 
     # 5) 边界场景：模糊意图应该 fallback，不要"瞎调工具"
     if case.expected_intent == "其他" and resp.tools_used:
-        notes.append(
-            f"⚠️ 模糊意图调了工具（可能 ok 可能不 ok），tools={resp.tools_used}"
-        )
+        notes.append(f"⚠️ 模糊意图调了工具（可能 ok 可能不 ok），tools={resp.tools_used}")
 
     return len([n for n in notes if n.startswith("❌")]) == 0, notes
 
@@ -283,8 +280,10 @@ async def run_smoke(only: str | None, verbose: bool) -> int:
 
         # 简略输出
         status = "✅" if ok else "❌"
-        print(f"  {status} intent={resp.intent} tools={resp.tools_used} "
-              f"score={result.eval_score} t={result.duration_s:.1f}s")
+        print(
+            f"  {status} intent={resp.intent} tools={resp.tools_used} "
+            f"score={result.eval_score} t={result.duration_s:.1f}s"
+        )
         print(f"  答: {resp.answer[:120]}{'...' if len(resp.answer) > 120 else ''}")
         for n in notes:
             print(f"    {n}")
@@ -298,7 +297,8 @@ async def run_smoke(only: str | None, verbose: bool) -> int:
                     for line in raw.splitlines()[:5]:
                         print(f"      | {line}")
                 if s.get("phase") == "tool":
-                    print(f"    step {i} tool {s.get('action')} → obs[:80]={s.get('observation', '')[:80]}")
+                    obs = s.get("observation", "")[:80]
+                print(f"    step {i} tool {s.get('action')} → obs[:80]={obs}")
 
     # 汇总
     total_dur = time.time() - total_start
@@ -310,7 +310,8 @@ async def run_smoke(only: str | None, verbose: bool) -> int:
     print("=" * 70)
     for r in results:
         status = "✅" if r.success else "❌"
-        print(f"  {status} [{r.case.agent}] {r.case.name:32s}  score={r.eval_score:3d}  t={r.duration_s:.1f}s")
+        name = r.case.name
+    print(f"  {status} [{r.case.agent}] {name:32s}  score={r.eval_score:3d}  t={r.duration_s:.1f}s")
 
     # 退出码：失败 case 数
     return n_total - n_pass

@@ -3,6 +3,7 @@
 每个工具都是 BaseTool 子类，业务逻辑用 mock 数据演示。
 真实场景里换成查订单库/工单系统/物流 API 即可。
 """
+
 from __future__ import annotations
 
 import re
@@ -71,10 +72,7 @@ class LookupOrderTool(BaseTool):
     async def execute(self, **kwargs: Any) -> str:
         # 兼容多种字段名：order_id / order_number / orderId
         order_id: str = str(
-            kwargs.get("order_id")
-            or kwargs.get("order_number")
-            or kwargs.get("orderId")
-            or ""
+            kwargs.get("order_id") or kwargs.get("order_number") or kwargs.get("orderId") or ""
         ).strip()
         if not order_id:
             return "错误: order_id 不能为空。"
@@ -85,8 +83,7 @@ class LookupOrderTool(BaseTool):
         order = _MOCK_ORDERS.get(key)
         if order is None:
             return (
-                f"未找到订单号 [{order_id}] 的记录。\n"
-                f"请用户确认订单号是否正确（常见 5 位数字）。"
+                f"未找到订单号 [{order_id}] 的记录。\n请用户确认订单号是否正确（常见 5 位数字）。"
             )
 
         items = ", ".join(f"{it['name']}×{it['qty']}" for it in order["items"])
@@ -137,21 +134,10 @@ class ModifyOrderTool(BaseTool):
 
     async def execute(self, **kwargs: Any) -> str:
         order_id: str = str(
-            kwargs.get("order_id")
-            or kwargs.get("order_number")
-            or kwargs.get("orderId")
-            or ""
+            kwargs.get("order_id") or kwargs.get("order_number") or kwargs.get("orderId") or ""
         ).strip()
-        action: str = str(
-            kwargs.get("action")
-            or kwargs.get("op")
-            or ""
-        ).strip()
-        address: str = str(
-            kwargs.get("address")
-            or kwargs.get("new_address")
-            or ""
-        ).strip()
+        action: str = str(kwargs.get("action") or kwargs.get("op") or "").strip()
+        address: str = str(kwargs.get("address") or kwargs.get("new_address") or "").strip()
 
         if not order_id or not action:
             return "错误: order_id 和 action 都不能为空。"
@@ -194,8 +180,7 @@ class FAQTool(BaseTool):
 
     name = "faq_lookup"
     description = (
-        "查询公司政策与常见问题（退货、换货、发票、物流、支付、会员等）。"
-        "参数 topic 为问题关键词。"
+        "查询公司政策与常见问题（退货、换货、发票、物流、支付、会员等）。参数 topic 为问题关键词。"
     )
 
     def __init__(self) -> None:

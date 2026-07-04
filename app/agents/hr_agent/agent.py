@@ -1,4 +1,5 @@
 """HR Agent 总装（业务侧）。继承 BaseBusinessAgent。"""
+
 from __future__ import annotations
 
 from app.agents._base.base_agent import BaseBusinessAgent, BusinessIntent
@@ -12,9 +13,7 @@ class HRAgent(BaseBusinessAgent):
     """HR 招聘 Agent（业务层）。"""
 
     system_prompt: str = HR_SYSTEM_PROMPT
-    fallback_answer: str = (
-        "抱歉没理解您的需求。请明确说明：找人 / 查岗位 / 安排面试 / 转 HR。"
-    )
+    fallback_answer: str = "抱歉没理解您的需求。请明确说明：找人 / 查岗位 / 安排面试 / 转 HR。"
 
     def build_tools(self) -> list[BaseTool]:
         return build_hr_tools()

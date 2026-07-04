@@ -3,6 +3,7 @@
 业务定位：面向内部用人经理/HR 的招聘助理。
 回答语言跟随用户；工具返回的数据要原样引用，不要编。
 """
+
 from __future__ import annotations
 
 from typing import Any

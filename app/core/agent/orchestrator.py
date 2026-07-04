@@ -264,7 +264,7 @@ class AgentOrchestrator:
             evaluation_report: EvaluationReport | None = None
             if self._enable_evaluation:
                 try:
-                    eval_target: Any = result or _EvalStub(answer)
+                    eval_target: Any = result or _EvalStub(final_answer=answer)
                     evaluation_report = self._evaluator.evaluate(eval_target)
                     self._tracer.log_event(
                         trace_id,
@@ -286,11 +286,7 @@ class AgentOrchestrator:
                 and not evaluation_report.passed
                 and evaluation_report.hard_failed
             )
-            if (
-                self._enable_reflection
-                and answer
-                and not skip_reflection_due_to_eval
-            ):
+            if self._enable_reflection and answer and not skip_reflection_due_to_eval:
                 try:
                     reflection_report = await self._run_reflection(
                         user_input,

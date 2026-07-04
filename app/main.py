@@ -1,4 +1,5 @@
 """FastAPI 应用入口：生命周期内初始化异步数据库引擎与 RAG 组件。"""
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI):
     try:
         from app.infrastructure.database import models  # noqa: F401  # 触发所有 model 类的 import
         from app.infrastructure.database.models import Base  # noqa: F401
+
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         logger.info("数据库表已自动创建/确认存在")
@@ -78,6 +80,7 @@ async def lifespan(app: FastAPI):
                 # RAG 链路 LLM：用 langchain ChatOpenAI 包装（满足 ainvoke 协议）
                 from langchain_openai import ChatOpenAI
                 from pydantic import SecretStr
+
                 rag_llm = ChatOpenAI(
                     model=settings.openai_model,
                     api_key=SecretStr(settings.openai_api_key) if settings.openai_api_key else None,

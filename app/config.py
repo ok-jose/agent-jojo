@@ -94,7 +94,8 @@ class Settings(BaseSettings):
     rag_top_k_retrieve: int = Field(default=10, description="retriever 召回 top_k")
     rag_top_k_rerank: int = Field(default=5, description="reranker 精排后保留 top_k")
     rag_min_score: float = Field(
-        default=0.95, description="retriever 命中分数阈值（L2 distance：越小越相关，0.9-1.0 适合 bge-m3 1024 维）"
+        default=0.95,
+        description="retriever 命中分数阈值（L2 distance，越小越相关）",
     )
     rag_milvus_collection: str = Field(
         default="agent_knowledge",

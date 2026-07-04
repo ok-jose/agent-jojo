@@ -5,7 +5,10 @@
 2. 数据浏览：分页查看所有 chunk 的 text/document_id/chunk_index
 3. 召回测试：输入 query → 跑实际 embedding 检索 → 看 top-5 chunk 和 score
 """
+
 from __future__ import annotations
+
+from collections import Counter
 
 import streamlit as st
 from pymilvus import Collection, connections
@@ -30,7 +33,6 @@ total = col.num_entities
 st.subheader(f"📊 集合统计 · 总 {total} 个 chunk")
 
 data = col.query(expr="", output_fields=["document_id"], limit=10000)
-from collections import Counter
 
 doc_count = Counter(d.get("document_id", "N/A") for d in data)
 st.write(f"涉及文档: **{len(doc_count)}** 个")

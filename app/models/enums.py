@@ -1,17 +1,16 @@
-# -*- coding: utf-8 -*-
 """应用级枚举定义（Agent、检索、消息与任务状态）。"""
 
-from enum import Enum
+from enum import StrEnum
 
 
-class AgentMode(str, Enum):
+class AgentMode(StrEnum):
     """Agent 推理模式。"""
 
     REACT = "react"
     PLAN_EXECUTE = "plan_execute"
 
 
-class RetrievalMode(str, Enum):
+class RetrievalMode(StrEnum):
     """检索模式：向量 / 关键词 / 混合。"""
 
     VECTOR = "vector"
@@ -19,7 +18,7 @@ class RetrievalMode(str, Enum):
     HYBRID = "hybrid"
 
 
-class MessageRole(str, Enum):
+class MessageRole(StrEnum):
     """对话消息角色。"""
 
     USER = "user"
@@ -28,7 +27,7 @@ class MessageRole(str, Enum):
     TOOL = "tool"
 
 
-class TaskStatus(str, Enum):
+class TaskStatus(StrEnum):
     """子任务或异步任务状态。"""
 
     PENDING = "pending"

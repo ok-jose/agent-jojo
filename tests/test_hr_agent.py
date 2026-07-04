@@ -186,7 +186,7 @@ async def test_end_to_end_search_candidates():
     scripted = [
         "Thought: 用户要 Python 后端，先搜。\n"
         "Action: search_candidates\n"
-        "Action Input: {\"skill\": \"Python\"}\n",
+        'Action Input: {"skill": "Python"}\n',
         "Thought: 拿到结果，整理给用户。\n"
         "Final Answer: 找到 1 位匹配的候选人：\n"
         "- [c001] 张明 · 6年 · 字节跳动 · 技能: Python/Go/Kafka/MySQL · 期望 45-60k",
@@ -205,7 +205,7 @@ async def test_end_to_end_schedule_with_full_args():
     scripted = [
         "Thought: 排面试，需要查岗位 + 候选人 + 时间。\n"
         "Action: schedule_interview\n"
-        "Action Input: {\"candidate_id\": \"c001\", \"position_id\": \"P-2024-001\", \"preferred_time\": \"2026-06-15T14:00\"}\n",
+        'Action Input: {"candidate_id": "c001", "position_id": "P-2024-001", "preferred_time": "2026-06-15T14:00"}\n',
         "Thought: 拿到回执。\n"
         "Final Answer: 已为 c001 张明 安排面试，面试单 IV-XXX，时间 2026-06-15T14:00。",
     ]
@@ -222,9 +222,8 @@ async def test_end_to_end_escalate_only():
     scripted = [
         "Thought: 用户要谈薪，直接转 HR。\n"
         "Action: escalate_to_recruiter\n"
-        "Action Input: {\"reason\": \"候选人谈薪\"}\n",
-        "Thought: 已转。\n"
-        "Final Answer: 已转招聘 HR 处理，工单 HR-XXX，1 个工作日内联系。",
+        'Action Input: {"reason": "候选人谈薪"}\n',
+        "Thought: 已转。\nFinal Answer: 已转招聘 HR 处理，工单 HR-XXX，1 个工作日内联系。",
     ]
     agent = build_hr_mock_agent(scripted=scripted)
     resp = await agent.run("c001 薪资谈判，转 HR 吧")
@@ -238,7 +237,7 @@ async def test_end_to_end_position_status():
     scripted = [
         "Thought: 用户问岗位进度。\n"
         "Action: check_position_status\n"
-        "Action Input: {\"position_id\": \"P-2024-001\"}\n",
+        'Action Input: {"position_id": "P-2024-001"}\n',
         "Thought: 整理给用户。\n"
         "Final Answer: P-2024-001 高级后端工程师（AI 方向）当前招聘中，HC 2，已面试 8 人，发 1 个 offer。",
     ]

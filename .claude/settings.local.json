@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python:*)",
+      "Bash(pkill:*)",
+      "Bash(git add:*)",
+      "Bash(git commit -m \"$\\(cat <<''EOF''\nv0.2.1 \\(补\\): AgentOrchestrator 暴露成 FastAPI endpoint\n\n新增 POST /api/v1/orchestrator/invoke,串通 AgentOrchestrator 的 5 个 Protocol 依赖。\n让 web_agent.py 能直接调起真实编排器\\(此前只能脚本测\\)。\n\n- app/core/agent/adapters.py: 5 个 Protocol 适配器\\(SettingsConfig /\n  ModelRouter + shim / InMemoryMemory / ToolRegistry / Tracer\\),\n  1-1 包装真实组件并桥接签名差异\n- app/api/routes/orchestrator.py: 懒加载单例,聚合 HR + CS 工具,\n  没配 key 时透传 chat.py 的 503\n- app/config.py: 5 个 orchestrator settings\\(默认值与 orchestrator 硬编码一致\\)\n- app/models/schemas.py: IntentContextDTO / ReflectionReportDTO /\n  OrchestratorInvokeRequest / OrchestratorInvokeResponse\n- app/main.py: 注册 orchestrator router\n- web_agent.py: 业务 Agent / 编排器 双模式切换\n\nCo-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>\nEOF\n\\)\")",
+      "Bash(git commit -m \"$\\(cat <<''EOF''\nfix: search_candidates 兼容姓名搜索 + 修 web_agent.py preset/clear 失效\n\n两处独立修复,一起 commit:\n\n1. app/agents/hr_agent/tools.py: SearchCandidatesTool 增加回退字段\n   \\(candidate_name / name\\),LLM 在只知道候选人姓名时不再被\n   \"skill 不能为空\" 卡死死循环。报错文案升级,引导 LLM 调\n   get_position_status 查岗位要求。\n\n2. web_agent.py: 修快速试用按钮 + 清空按钮无效问题\n   - text_area 不再设 key,改用 value 参数\\(避免 Streamlit 1.30+\n     禁止 widget 实例化后改对应 session_state 的硬约束\\)\n   - 引入 _query_value 应用 state,preset/clear 改用 on_click callback\n   - 移除 st.form 包裹\\(原 form 内 widget state 不被外部赋值覆盖\\)\n\n3. tests/test_hr_agent.py: 同步更新 test_search_no_skill_returns_error\n   断言,匹配新错误文案。\n\nCo-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>\nEOF\n\\)\")"
+    ]
+  }
+}

@@ -13,12 +13,14 @@
 - 第二个业务 Agent（hr_agent）时，应该只剩"prompt + tools + 意图" 3 个文件
 - 这才是"harness engine 可复用"的最强证据 —— 直接看代码量对比
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import re
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -92,8 +94,7 @@ def parse_react_step(text: str) -> tuple[str, str | None, dict[str, Any] | None,
     # 1) 预处理：全角符号 → 半角；常见中文连接符处理
     raw = text.strip()
     raw = (
-        raw
-        .replace("，", ",")  # 全角逗号
+        raw.replace("，", ",")  # 全角逗号
         .replace("：", ":")  # 全角冒号
         .replace("；", ";")  # 全角分号
         .replace("（", "(")
@@ -121,15 +122,17 @@ def parse_react_step(text: str) -> tuple[str, str | None, dict[str, Any] | None,
         # 同样把全角引号 / 单引号 / 中文括号 都转半角双引号
         json_text = im.group(1)
         json_text = (
-            json_text
-            .replace(""", '"').replace(""", '"')  # 全角双引号
-            .replace("'", "'").replace("'", "'")  # 全角单引号
-            .replace("（", "(").replace("）", ")")  # 全角括号
+            json_text.replace(""", '"').replace(""", '"')  # 全角双引号
+            .replace("'", "'")
+            .replace("'", "'")  # 全角单引号
+            .replace("（", "(")
+            .replace("）", ")")  # 全角括号
         )
         # Python 字典风格用单引号 (e.g. {'key': 'val'}) → 强转双引号
         if json_text.strip().startswith("{") and "'" in json_text and '"' not in json_text:
             # 用 ast.literal_eval 兜底：接受 Python 字典字面量
             import ast
+
             try:
                 return thought, action, ast.literal_eval(json_text), None
             except (ValueError, SyntaxError):
@@ -311,8 +314,7 @@ class BaseBusinessAgent:
                 tool_desc_lines.append(f"- {t.name}: {t.description}")
         tool_desc = "\n".join(tool_desc_lines) or "（无可用工具）"
         return (
-            self.system_prompt
-            + f"\n\n## 当前业务意图\n{intent.name}\n\n"
+            self.system_prompt + f"\n\n## 当前业务意图\n{intent.name}\n\n"
             f"## 工具说明\n{tool_desc}\n\n"
             f"## 业务提示\n{intent.system_extra}"
         )
@@ -347,7 +349,7 @@ class _EvalStub:
 
     success: bool
     final_answer: str
-    steps: list[Any]
+    steps: Sequence[Any]
     error: str | None
     degraded: bool = False
 
@@ -377,18 +379,13 @@ class MockModelRouter:
             content = self._responses[self._idx]
             self._idx += 1
             return _MockLLMResponse(content)
-        last_user = next(
-            (m["content"] for m in reversed(messages) if m["role"] == "user"), ""
-        )
+        last_user = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         if re.search(r"\d{4,}", last_user):
             return _MockLLMResponse(
                 "Thought: 看起来需要查一下具体数据。\n"
                 "Final Answer: 已根据您提供的信息查询到相关结果。"
             )
-        return _MockLLMResponse(
-            "Thought: 简单答复。\n"
-            "Final Answer: 您好，请问有什么可以帮您？"
-        )
+        return _MockLLMResponse("Thought: 简单答复。\nFinal Answer: 您好，请问有什么可以帮您？")
 
 
 def build_mock_agent(agent_cls: type[BaseBusinessAgent], scripted: list[str] | None = None):

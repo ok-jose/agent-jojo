@@ -7,6 +7,7 @@
 - 任一业务 Agent 构造失败不阻塞:仅跳过该 Agent 的工具(降级)
 - 没配 OPENAI_API_KEY 时直接 503,与 chat.py / agents.py 语义一致
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -106,7 +107,8 @@ async def invoke_orchestrator(
     """
     orch = _get_orchestrator()
 
-    # 把 DTO 转成 orchestrator 内部的 dataclass(注意 preferred_mode 是 None 时让 orchestrator 走 payload.mode)
+    # 把 DTO 转成 orchestrator 内部的 dataclass
+    # 注意:preferred_mode 是 None 时让 orchestrator 走 payload.mode
     intent: IntentContext | None = None
     if payload.intent is not None:
         intent = IntentContext(

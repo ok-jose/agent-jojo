@@ -3,6 +3,7 @@
 设计：Protocol 抽象 + 工厂注入，调用方只关心 `embed_query(str) -> list[float]`
 不关心底层是本地 ollama 还是云端 sentence-transformers Inference API。
 """
+
 from __future__ import annotations
 
 from typing import Any, Protocol, runtime_checkable
@@ -38,9 +39,7 @@ def build_embedding() -> EmbeddingLike:
     try:
         from sentence_transformers import SentenceTransformer
     except ImportError as exc:
-        raise RuntimeError(
-            "未配置 ollama 且未安装 sentence-transformers，请二选一"
-        ) from exc
+        raise RuntimeError("未配置 ollama 且未安装 sentence-transformers，请二选一") from exc
 
     kwargs: dict[str, Any] = {}
     if settings.embedding_device:

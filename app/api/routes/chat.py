@@ -82,19 +82,16 @@ async def _try_rag_path(
         if top_score < settings.rag_min_score:
             logger.info(
                 "RAG 召回最高分 {:.3f} < 阈值 {}，fallback 普通对话",
-                top_score, settings.rag_min_score,
+                top_score,
+                settings.rag_min_score,
             )
             return None
         # 2) 重排
-        reranked = await reranker.rerank(
-            user_text, results, top_k=settings.rag_top_k_rerank
-        )
+        reranked = await reranker.rerank(user_text, results, top_k=settings.rag_top_k_rerank)
         if not reranked:
             return None
         # 3) 生成
-        rag_resp = await generator.generate(
-            user_text, reranked, [m.model_dump() for m in history]
-        )
+        rag_resp = await generator.generate(user_text, reranked, [m.model_dump() for m in history])
         return ChatResponse(
             id=str(uuid.uuid4()),
             model=rag_resp.model or settings.openai_model,

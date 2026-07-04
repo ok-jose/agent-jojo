@@ -10,9 +10,9 @@ endpoint：
 - GET  /agents/{name}       查看单个 Agent 的工具 + prompt 预览
 - POST /agents/{name}/invoke 调用 Agent（异步跑 ReAct 循环）
 """
+
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Path, Request

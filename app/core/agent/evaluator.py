@@ -157,9 +157,7 @@ class OutputEvaluator:
             hard_failed = True
             suggestions.append("检查上游 LLM 是否超时/被熔断；确认 prompt 是否完整。")
         elif len(answer) < cfg.min_answer_length:
-            checks.append(
-                _check("answer_present", False, f"答案过短（{len(answer)} 字符）", 25)
-            )
+            checks.append(_check("answer_present", False, f"答案过短（{len(answer)} 字符）", 25))
             suggestions.append("可能是截断；考虑增大 max_tokens 或检查 finish_reason。")
         else:
             checks.append(_check("answer_present", True, f"答案长度 {len(answer)} 字符", 25))
@@ -253,7 +251,9 @@ class OutputEvaluator:
 
         # 8) Fallback failure（error_msg 包含 fallback 信号）
         err = (output.error or "").lower()
-        if err and any(p.lower() in err for p in ("fallback", "已达到最大步数", "未得到 final answer")):
+        if err and any(
+            p.lower() in err for p in ("fallback", "已达到最大步数", "未得到 final answer")
+        ):
             checks.append(
                 _check(
                     "fallback_pen",

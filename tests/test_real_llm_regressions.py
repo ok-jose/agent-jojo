@@ -5,9 +5,18 @@
 
 来源：scripts/smoke_test_business_agents.py 在 ollama qwen2.5:3b 上跑出的真实问题。
 """
+
 from __future__ import annotations
 
+import pytest
+
 from app.agents._base.base_agent import parse_react_step
+from app.agents.cs_agent.tools import LookupOrderTool, ModifyOrderTool
+from app.agents.hr_agent.tools import (
+    GetCandidateDetailTool,
+    ScheduleInterviewTool,
+    SearchCandidatesTool,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -16,8 +25,7 @@ from app.agents._base.base_agent import parse_react_step
 def test_parse_handles_fullwidth_comma_in_action_line():
     """Bug #1: 中文 LLM 用全角逗号连接 Action 和 Action Input。"""
     raw = (
-        "Thought: 用户报了订单号 12345。\n"
-        "Action: lookup_order，Action Input: {\"order_id\": \"12345\"}"
+        'Thought: 用户报了订单号 12345。\nAction: lookup_order，Action Input: {"order_id": "12345"}'
     )
     thought, action, action_input, final = parse_react_step(raw)
     assert thought
@@ -28,10 +36,7 @@ def test_parse_handles_fullwidth_comma_in_action_line():
 
 def test_parse_handles_fullwidth_colon_in_action_label():
     """Bug #1.5: 全角冒号 '：' 替代半角 ':'。"""
-    raw = (
-        "Action：escalate_to_human\n"
-        "Action Input：{\"reason\": \"用户要求\"}"
-    )
+    raw = 'Action：escalate_to_human\nAction Input：{"reason": "用户要求"}'
     _, action, action_input, _ = parse_react_step(raw)
     assert action == "escalate_to_human"
     assert action_input == {"reason": "用户要求"}
@@ -53,10 +58,7 @@ def test_parse_handles_single_quoted_json_with_inner_doublequotes():
 
     真实 LLM 极少输出这种混合引号场景，主要验证不会崩溃即可。
     """
-    raw = (
-        "Action: lookup_order\n"
-        "Action Input: {'order_id': '12345', 'note': \"hi\"}"
-    )
+    raw = "Action: lookup_order\nAction Input: {'order_id': '12345', 'note': \"hi\"}"
     _, action, action_input, _ = parse_react_step(raw)
     assert action == "lookup_order"
     # 解析失败时降级为 {}，不抛异常——这才是关键
@@ -64,10 +66,7 @@ def test_parse_handles_single_quoted_json_with_inner_doublequotes():
 
 
 def test_parse_handles_fullwidth_brackets_in_json():
-    raw = (
-        "Action: faq_lookup\n"
-        "Action Input: {\"topic\": \"退货（重要）\"}"
-    )
+    raw = 'Action: faq_lookup\nAction Input: {"topic": "退货（重要）"}'
     _, action, action_input, _ = parse_react_step(raw)
     assert action == "faq_lookup"
     # 全角括号被规整回半角
@@ -100,7 +99,7 @@ def test_parse_returns_none_action_when_no_action_or_final():
 
 def test_parse_action_with_trailing_comma():
     """Bug #1.6: Action 后跟逗号/句号。"""
-    raw = "Action: lookup_order.\nAction Input: {\"order_id\": \"12345\"}"
+    raw = 'Action: lookup_order.\nAction Input: {"order_id": "12345"}'
     _, action, action_input, _ = parse_react_step(raw)
     assert action == "lookup_order"  # 末尾的句号被切掉
     assert action_input == {"order_id": "12345"}
@@ -109,14 +108,6 @@ def test_parse_action_with_trailing_comma():
 # ---------------------------------------------------------------------------
 # 业务工具参数兼容性（Bug #2/#5/#6 的"宽容字段名"防线）
 # ---------------------------------------------------------------------------
-import pytest
-
-from app.agents.cs_agent.tools import LookupOrderTool, ModifyOrderTool
-from app.agents.hr_agent.tools import (
-    GetCandidateDetailTool,
-    ScheduleInterviewTool,
-    SearchCandidatesTool,
-)
 
 
 @pytest.mark.asyncio

@@ -11,6 +11,7 @@
 - Tracer Adapter 自己维护 log_event 队列(现有 Tracer 没有 log_event 方法)
 - ModelRouter Adapter 提供一个 shim,把 chat(...) 包成 acomplete(...)
 """
+
 from __future__ import annotations
 
 import logging
@@ -92,9 +93,7 @@ class InMemoryMemoryManager:
         self._store: dict[str, list[dict[str, Any]]] = {}
         self._max = max_turns
 
-    async def get_relevant(
-        self, session_id: str, query: str, limit: int = 8
-    ) -> list[str]:
+    async def get_relevant(self, session_id: str, query: str, limit: int = 8) -> list[str]:
         """返回最近 limit 条消息的 'role: content' 形式,作为 ReAct 的短期上下文。
 
         这里不做语义召回(query 没用上),简化实现。
@@ -110,12 +109,10 @@ class InMemoryMemoryManager:
         metadata: dict[str, Any] | None = None,
     ) -> None:
         bucket = self._store.setdefault(session_id, [])
-        bucket.append(
-            {"role": role, "content": content, "metadata": metadata or {}}
-        )
+        bucket.append({"role": role, "content": content, "metadata": metadata or {}})
         # 截断防爆:超过 max_turns 砍掉最早的
         if len(bucket) > self._max:
-            self._store[session_id] = bucket[-self._max:]
+            self._store[session_id] = bucket[-self._max :]
 
 
 # ---------------------------------------------------------------------------
@@ -206,9 +203,7 @@ class TracerAdapter:
         name: str,
         payload: dict[str, Any],
     ) -> None:
-        self._events.append(
-            {"trace_id": trace_id, "name": name, "payload": payload}
-        )
+        self._events.append({"trace_id": trace_id, "name": name, "payload": payload})
         # 同步打印 debug 日志,便于线下排查
         logger.debug("orchestrator event trace=%s %s %s", trace_id, name, payload)
 

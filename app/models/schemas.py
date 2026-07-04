@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """API 请求与响应模型。"""
 
 from __future__ import annotations
@@ -42,7 +41,9 @@ class ChatResponse(BaseModel):
     trace_id: str | None = Field(default=None, description="链路追踪 ID")
     usage: dict[str, Any] | None = Field(default=None, description="Token 用量")
     # RAG 字段：仅 RAG 路径触发时填充
-    citations: list[Citation] | None = Field(default=None, description="RAG 引用列表（[1][2] 形式）")
+    citations: list[Citation] | None = Field(
+        default=None, description="RAG 引用列表（[1][2] 形式）"
+    )
     retrieved_chunks: list[RetrievalResult] | None = Field(
         default=None, description="RAG 检索召回的原始 chunk"
     )
@@ -162,8 +163,12 @@ class AgentInvokeResponse(BaseModel):
     success: bool = Field(description="是否成功产出答案（hard_failed 兜底算 True）")
     trace_id: str = Field(description="链路追踪 ID，可用于在 Tracer 中检索这次调用")
     tools_used: list[str] = Field(default_factory=list, description="本次实际调用的工具名列表")
-    evaluation: EvaluationReportDTO | None = Field(default=None, description="OutputEvaluator 8 维打分")
-    steps: list[dict[str, Any]] = Field(default_factory=list, description="ReAct 步骤明细（调试验证用）")
+    evaluation: EvaluationReportDTO | None = Field(
+        default=None, description="OutputEvaluator 8 维打分"
+    )
+    steps: list[dict[str, Any]] = Field(
+        default_factory=list, description="ReAct 步骤明细（调试验证用）"
+    )
     error: str | None = Field(default=None, description="错误信息（成功时为 None）")
 
 
@@ -174,7 +179,9 @@ class AgentListItem(BaseModel):
     display_name: str = Field(description="人类可读名")
     description: str = Field(description="Agent 业务范围一句话")
     tools: list[str] = Field(default_factory=list, description="该 Agent 注册的工具名列表")
-    system_prompt_preview: str = Field(description="system_prompt 前 200 字预览（不暴露完整 prompt）")
+    system_prompt_preview: str = Field(
+        description="system_prompt 前 200 字预览（不暴露完整 prompt）"
+    )
 
 
 class AgentListResponse(BaseModel):

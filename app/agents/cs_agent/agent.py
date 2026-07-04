@@ -3,6 +3,7 @@
 继承 BaseBusinessAgent：只定义业务相关的人设/工具/意图，
 引擎层（ReAct 循环 / ToolRegistry / Evaluator / ModelRouter）全部由基类处理。
 """
+
 from __future__ import annotations
 
 from app.agents._base.base_agent import BaseBusinessAgent, BusinessIntent
@@ -22,9 +23,7 @@ class CustomerServiceAgent(BaseBusinessAgent):
     """客服 Agent（业务层）。"""
 
     system_prompt: str = CS_SYSTEM_PROMPT
-    fallback_answer: str = (
-        "抱歉，刚才没理解您的问题。请换个说法，或回复「人工」转接人工客服。"
-    )
+    fallback_answer: str = "抱歉，刚才没理解您的问题。请换个说法，或回复「人工」转接人工客服。"
 
     def build_tools(self) -> list[BaseTool]:
         return build_cs_tools()

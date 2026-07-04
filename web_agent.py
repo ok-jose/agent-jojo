@@ -8,6 +8,7 @@
     uvicorn app.main:app --reload          # 一个终端
     streamlit run web_agent.py --server.port 8502   # 另一个终端
 """
+
 from __future__ import annotations
 
 import os
@@ -101,7 +102,8 @@ with st.sidebar:
         "调用模式",
         ["业务 Agent", "编排器"],
         horizontal=True,
-        help="业务 Agent = 走 BaseBusinessAgent(单个业务域);编排器 = 走 AgentOrchestrator(可聚合所有工具,支持 react/plan_execute)",
+        help="业务 Agent = 走 BaseBusinessAgent(单个业务域); "
+        "编排器 = 走 AgentOrchestrator(可聚合所有工具,支持 react/plan_execute)",
     )
 
     if st.session_state.call_mode == "业务 Agent":
@@ -209,12 +211,8 @@ if st.session_state.call_mode == "编排器":
                 "intent": intent_name,
                 "confidence": confidence,
                 "slots": {},
-                "preferred_mode": None
-                if preferred_mode == "(不指定)"
-                else preferred_mode,
-                "allowed_tools": [
-                    x.strip() for x in allowed_tools_raw.split(",") if x.strip()
-                ]
+                "preferred_mode": None if preferred_mode == "(不指定)" else preferred_mode,
+                "allowed_tools": [x.strip() for x in allowed_tools_raw.split(",") if x.strip()]
                 or None,
             }
 
@@ -415,9 +413,7 @@ def render_orchestrator_response(q: str, r: dict, idx: int, total: int) -> None:
                 rc1, rc2, rc3 = st.columns(3)
                 rc1.metric("quality_score", refl.get("quality_score", "-"))
                 rc2.metric("is_complete", "✅" if refl.get("is_complete") else "❌")
-                rc3.metric(
-                    "hallucination", "⚠️ 是" if refl.get("likely_hallucination") else "否"
-                )
+                rc3.metric("hallucination", "⚠️ 是" if refl.get("likely_hallucination") else "否")
                 if refl.get("summary"):
                     st.markdown(f"**Summary**: {refl['summary']}")
                 if refl.get("completeness_notes"):

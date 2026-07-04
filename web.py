@@ -1,4 +1,5 @@
 """Streamlit Web UI — 对接 FastAPI 后端 API，含 RAG 知识库问答可视化。"""
+
 import json
 import os
 
@@ -42,12 +43,11 @@ def _render_rag_meta(meta: dict) -> None:
                 score = c.get("score", 0)
                 source = c.get("source", "?")
                 content = c.get("content", "")
-                st.markdown(
-                    f"**#{i}** `{cid}` · score={score:.3f} · source={source}"
-                )
+                st.markdown(f"**#{i}** `{cid}` · score={score:.3f} · source={source}")
                 snippet = content[:500] + ("..." if len(content) > 500 else "")
                 st.caption(snippet)
                 st.divider()
+
 
 # ---------------------------------------------------------------------------
 # 侧边栏：文档管理 + RAG 模式 + 系统状态
@@ -71,8 +71,7 @@ with st.sidebar:
                 resp.raise_for_status()
                 data = resp.json()
                 milvus_marker = (
-                    "✅ Milvus" if "已写入 Milvus" in data.get("message", "")
-                    else "⏳ PG only"
+                    "✅ Milvus" if "已写入 Milvus" in data.get("message", "") else "⏳ PG only"
                 )
                 st.success(
                     f"✅ {data['filename']} — {data['chunk_count']} 个分块 · {milvus_marker}"
