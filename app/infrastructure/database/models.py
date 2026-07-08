@@ -15,6 +15,14 @@ def _uuid() -> str:
     return str(uuid.uuid4())
 
 
+def _utc_now() -> datetime:
+    """生成 UTC 时间戳，替代 deprecated 的 datetime.utcnow()。
+
+    使用 datetime.UTC 显式声明，比 datetime.utcnow() 在 3.12+ 上无 deprecation warning。
+    """
+    return datetime.now(datetime.UTC)
+
+
 class Base(DeclarativeBase):
     """声明式基类。"""
 
@@ -34,12 +42,12 @@ class Conversation(Base):
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=datetime.utcnow,
+        default=_utc_now,
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=_utc_now,
+        onupdate=_utc_now,
     )
 
     messages: Mapped[list[Message]] = relationship(
@@ -69,7 +77,7 @@ class Message(Base):
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=datetime.utcnow,
+        default=_utc_now,
     )
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
@@ -92,7 +100,7 @@ class Document(Base):
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=datetime.utcnow,
+        default=_utc_now,
     )
 
     chunks: Mapped[list[DocumentChunk]] = relationship(
@@ -122,7 +130,7 @@ class DocumentChunk(Base):
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=datetime.utcnow,
+        default=_utc_now,
     )
 
     document: Mapped[Document] = relationship(back_populates="chunks")
@@ -146,5 +154,5 @@ class TraceLog(Base):
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=datetime.utcnow,
+        default=_utc_now,
     )
