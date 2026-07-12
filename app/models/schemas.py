@@ -272,3 +272,69 @@ class OrchestratorInvokeResponse(BaseModel):
         default_factory=list,
         description="编排器 log_event 流（orchestrator.start / react.begin / evaluation.done …）",
     )
+
+
+# ---------------------------------------------------------------------------
+# Stage 2：可观测 trace DTO（query 接口返回结构）
+# ---------------------------------------------------------------------------
+class TraceSummaryDTO(BaseModel):
+    """trace 列表项（轻量，只含聚合字段）。"""
+
+    trace_id: str
+    created_at: str
+    agent_name: str | None = None
+    status: str
+    total_cost_usd: float
+    total_tokens: int
+    total_latency_ms: int
+    error_summary: str | None = None
+
+
+class SpanEventDTO(BaseModel):
+    """Span 内部事件。"""
+
+    name: str
+    timestamp: float
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+
+class SpanDTO(BaseModel):
+    """单个 span 的完整信息。"""
+
+    span_id: str
+    parent_span_id: str | None = None
+    operation: str
+    start_time: float
+    end_time: float | None = None
+    latency_ms: float | None = None
+    attributes: dict[str, Any] = Field(default_factory=dict)
+    error: str | None = None
+    events: list[SpanEventDTO] = Field(default_factory=list)
+
+
+class TraceDetailDTO(BaseModel):
+    """trace 详情（含完整 span 树）。"""
+
+    trace_id: str
+    created_at: str
+    agent_name: str | None = None
+    status: str
+    total_cost_usd: float
+    total_tokens: int
+    total_latency_ms: int
+    error_summary: str | None = None
+    spans: list[SpanDTO]
+
+
+class TraceStatsDTO(BaseModel):
+    """trace 聚合统计。"""
+
+    total_traces: int
+    status_breakdown: dict[str, int]
+    success_rate: float
+    total_cost_usd: float
+    avg_cost_usd: float
+    total_tokens: int
+    avg_tokens: int
+    model_usage: dict[str, int]
+    failure_breakdown: dict[str, int]

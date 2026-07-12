@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -137,7 +137,11 @@ class DocumentChunk(Base):
 
 
 class TraceLog(Base):
-    """追踪日志表：持久化关键 Span（可与内存 Tracer 配合）。"""
+    """追踪日志表：持久化关键 Span（可与内存 Tracer 配合）。
+
+    Stage 1 之前的简化版；Stage 2 起被 TraceRecordORM/SpanORM/SpanEventORM 取代。
+    保留以兼容老代码。
+    """
 
     __tablename__ = "trace_logs"
 
@@ -156,3 +160,88 @@ class TraceLog(Base):
         DateTime(timezone=True),
         default=_utc_now,
     )
+
+
+# ---------------------------------------------------------------------------
+# Stage 2：可观测 trace 完整 schema（替代简化版 TraceLog）
+# ---------------------------------------------------------------------------
+class TraceRecordORM(Base):
+    """一次完整 trace 的聚合记录。
+
+    设计要点：
+    - 一行 = 一次 chat / orchestrator.run 的"主记录"
+    - 预聚合 cost / tokens / latency，便于快速查询统计（避免 JOIN spans）
+    - status 枚举：success / failed / degraded（plan→react fallback）
+    """
+
+    __tablename__ = "trace_records"
+
+    trace_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=_utc_now,
+        index=True,
+    )
+    user_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    agent_name: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="success", index=True)
+    total_cost_usd: Mapped[float] = mapped_column(default=0.0)
+    total_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    total_latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    error_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    spans: Mapped[list[SpanORM]] = relationship(
+        back_populates="trace",
+        cascade="all, delete-orphan",
+        order_by="SpanORM.start_time",
+    )
+
+
+class SpanORM(Base):
+    """单次操作 Span（含结构化 attributes JSONB）。
+
+    设计要点：
+    - attributes 用 JSONB 存所有结构化字段（model_id / tokens / cost_usd 等）
+    - parent_span_id 用于构建 span 树（不强制 FK，避免提前 end parent 时序问题）
+    - cascade delete：trace 删了 spans 自动删
+    """
+
+    __tablename__ = "trace_spans"
+
+    span_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    trace_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("trace_records.trace_id", ondelete="CASCADE"),
+        index=True,
+    )
+    parent_span_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    operation: Mapped[str] = mapped_column(String(256), index=True)
+    start_time: Mapped[float] = mapped_column(Float)
+    end_time: Mapped[float | None] = mapped_column(Float, nullable=True)
+    attributes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    trace: Mapped[TraceRecordORM] = relationship(back_populates="spans")
+    events: Mapped[list[SpanEventORM]] = relationship(
+        back_populates="span",
+        cascade="all, delete-orphan",
+        order_by="SpanEventORM.timestamp",
+    )
+
+
+class SpanEventORM(Base):
+    """Span 内部时间序列事件（model_attempt / model_skipped / circuit_open 等）。"""
+
+    __tablename__ = "trace_span_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    span_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("trace_spans.span_id", ondelete="CASCADE"),
+        index=True,
+    )
+    timestamp: Mapped[float] = mapped_column(Float)
+    name: Mapped[str] = mapped_column(String(128), index=True)
+    attributes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    span: Mapped[SpanORM] = relationship(back_populates="events")

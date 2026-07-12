@@ -106,6 +106,14 @@ class Settings(BaseSettings):
         default="postgresql+asyncpg://postgres:postgres@localhost:5432/agent_db",
         description="SQLAlchemy 异步数据库 URL（推荐 postgresql+asyncpg）",
     )
+    trace_database_url: str = Field(
+        default="sqlite+aiosqlite:////tmp/agent_jojo_traces.db",
+        description=(
+            "可观测 trace 专用数据库 URL（Stage 2+）。"
+            "默认 file-based SQLite，无需 docker；"
+            "生产可改 postgresql+asyncpg://..."
+        ),
+    )
     redis_url: str = Field(default="redis://localhost:6379/0", description="Redis URL")
 
     milvus_host: str = Field(default="localhost", description="Milvus 主机")

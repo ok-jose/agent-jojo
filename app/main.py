@@ -1,17 +1,23 @@
 """FastAPI 应用入口：生命周期内初始化异步数据库引擎与 RAG 组件。"""
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from loguru import logger
 
-from app.api.routes import agents, chat, document, health, orchestrator
+from app.api.routes import agents, chat, document, health, orchestrator, traces
 from app.config import get_settings
 from app.core.rag.factory import build_embedding
 from app.core.rag.generator import RAGGenerator
 from app.core.rag.reranker import Reranker
 from app.core.rag.retriever import MultiRetriever
-from app.infrastructure.database.session import configure_session, init_engine
+from app.infrastructure.database.session import (
+    configure_session,
+    init_engine,
+)
+from app.infrastructure.trace.store import TraceStore
+from app.infrastructure.trace.tracer import Tracer
 from app.infrastructure.vectordb.milvus_client import MilvusManager
 
 
@@ -35,6 +41,82 @@ async def lifespan(app: FastAPI):
         logger.info("数据库表已自动创建/确认存在")
     except Exception as exc:
         logger.exception("数据库表初始化失败: {}", exc)
+
+    # Stage 2：TraceStore + 后台 flusher
+    # 用独立的 trace_database_url（默认 SQLite，避免依赖 docker）
+    tracer: Tracer | None = None
+    trace_store: TraceStore | None = None
+    flusher_task: asyncio.Task | None = None
+    try:
+        from sqlalchemy.ext.asyncio import async_sessionmaker as _asm  # noqa: PLC0415
+
+        trace_engine = init_engine(settings.trace_database_url)
+        trace_session_factory = _asm(
+            trace_engine,
+            expire_on_commit=False,
+            autoflush=False,
+        )
+        # 在 trace engine 上建表
+        from app.infrastructure.database.models import (  # noqa: PLC0415
+            Base as _Base,
+        )
+
+        async with trace_engine.begin() as conn:
+            await conn.run_sync(_Base.metadata.create_all)
+        trace_store = TraceStore(trace_session_factory)
+        # 复用 chat.py 模块级 _tracer（保持单例）
+        from app.api.routes.chat import _tracer as chat_tracer  # noqa: PLC0415
+
+        tracer = chat_tracer
+        app.state.tracer = tracer
+        app.state.trace_store = trace_store
+        app.state.trace_engine = trace_engine
+
+        # 启动后台 flusher（每 1 秒扫描一次 dirty traces）
+        async def _flusher_loop() -> None:
+            while True:
+                try:
+                    await asyncio.sleep(1.0)
+                    if tracer is None or trace_store is None:
+                        continue
+                    dirty = tracer.snapshot_dirty()
+                    if not dirty:
+                        continue
+                    saved = 0
+                    failed_ids: list[str] = []
+                    for trace in dirty:
+                        ok = await trace_store.save_trace(trace)
+                        if ok:
+                            saved += 1
+                        else:
+                            failed_ids.append(trace.trace_id)
+                    if dirty:
+                        logger.debug(
+                            "trace flusher: scanned={} saved={} failed={}",
+                            len(dirty),
+                            saved,
+                            len(failed_ids),
+                        )
+                    if failed_ids and tracer is not None:
+                        tracer.requeue_dirty(failed_ids)
+                except asyncio.CancelledError:
+                    logger.info("trace flusher 收到取消信号，退出")
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    logger.exception("trace flusher 异常: {}", exc)
+                    # 不要让异常退出循环
+
+        flusher_task = asyncio.create_task(_flusher_loop(), name="trace-flusher")
+        logger.info(
+            "Stage 2 trace flusher 已启动（1s 间隔，db={}）",
+            (
+                settings.trace_database_url.split("@")[-1]
+                if "@" in settings.trace_database_url
+                else settings.trace_database_url
+            ),
+        )
+    except Exception as exc:
+        logger.exception("TraceStore 初始化失败: {}", exc)
 
     # RAG 组件（懒加载失败的兼容：组件 None 时 chat 路由降级到普通 LLM）
     app.state.rag_enabled = settings.rag_enabled
@@ -84,7 +166,7 @@ async def lifespan(app: FastAPI):
                 rag_llm = ChatOpenAI(
                     model=settings.openai_model,
                     api_key=SecretStr(settings.openai_api_key) if settings.openai_api_key else None,
-                    base_url=settings.openai_api_base or None,
+                    base_url=settings.openai_base_url or None,
                     temperature=0.3,  # RAG 生成偏保守
                 )
                 app.state.rag_generator = RAGGenerator(
@@ -95,10 +177,25 @@ async def lifespan(app: FastAPI):
             except Exception as exc:
                 logger.exception("RAG 组件初始化失败: {}", exc)
 
-    yield
-
-    await engine.dispose()
-    logger.info("关闭 {}", settings.app_name)
+    try:
+        yield
+    finally:
+        # 关闭后台 flusher
+        if flusher_task is not None and not flusher_task.done():
+            flusher_task.cancel()
+            try:
+                await flusher_task
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+            logger.info("trace flusher 已停止")
+        # 关闭 trace engine
+        try:
+            if "trace_engine" in locals() and trace_engine is not None:
+                await trace_engine.dispose()
+        except Exception:  # noqa: BLE001
+            pass
+        await engine.dispose()
+        logger.info("关闭 {}", settings.app_name)
 
 
 def create_app() -> FastAPI:
@@ -113,6 +210,7 @@ def create_app() -> FastAPI:
     application.include_router(document.router, prefix=settings.api_prefix)
     application.include_router(agents.router, prefix=settings.api_prefix)
     application.include_router(orchestrator.router, prefix=settings.api_prefix)
+    application.include_router(traces.router, prefix=settings.api_prefix)  # Stage 2
     return application
 
 
