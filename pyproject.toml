@@ -39,6 +39,7 @@ dependencies = [
     "numpy>=2.0.0",
     "streamlit>=1.40.0",
     "tabulate>=0.9.0",
+    "pandas>=3.0.3",
 ]
 
 [tool.uv]
@@ -67,6 +68,10 @@ select = ["E", "F", "I", "UP"]
 "tests/test_*_agent.py" = ["E501"]
 # 业务 Agent prompt 含 few-shot 中文长字符串，E501 适当放宽
 "app/agents/*/prompt.py" = ["E501"]
+# Trace 看板页面含长 SQL / 表格列，E501 适当放宽
+"pages/*.py" = ["E501"]
+# smoke 脚本：sys.path 设置后模块导入（E402）+ 长真实异常字符串（E501）
+"scripts/smoke_*.py" = ["E402", "E501"]
 
 [tool.mypy]
 python_version = "3.11"
