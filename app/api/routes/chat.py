@@ -153,6 +153,9 @@ async def chat(request: Request, payload: ChatRequest) -> ChatResponse:
             model_preference=payload.model,
             temperature=payload.temperature,
             max_tokens=payload.max_tokens,
+            # Stage 1：把 trace_id + tracer 传给 router，让 model/tokens/cost/latency 记录到 span
+            trace_id=trace_id,
+            tracer=_tracer,
         )
 
         _tracer.end_span(

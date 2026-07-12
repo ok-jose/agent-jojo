@@ -10,10 +10,16 @@
 - Memory 暂时用进程内 dict(后续可换 Redis / 向量库)
 - Tracer Adapter 自己维护 log_event 队列(现有 Tracer 没有 log_event 方法)
 - ModelRouter Adapter 提供一个 shim,把 chat(...) 包成 acomplete(...)
+
+Stage 1 增强:
+- TracerAdapter.log_event 直接写到真实 Tracer 的 span（不再只存内存）
+- 新增 trace context（contextvars）：让 _RouterLLMShim.acomplete 能拿到当前 trace_id + tracer
+- 这样 ModelRouter.chat 可以记录 model/tokens/cost/latency 到 span 里
 """
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import uuid
 from typing import Any
@@ -24,6 +30,47 @@ from app.infrastructure.llm.model_router import ModelRouter
 from app.infrastructure.trace.tracer import Tracer, TraceSpan
 
 logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Trace 上下文（contextvars）：让 ModelRouter 链路能在 acomplete 时拿到当前 trace_id
+# ---------------------------------------------------------------------------
+# 由 TracerAdapter.start_span 写入，end_span 重置。
+# shim.acomplete 读取，传给 router.chat（这样 model_router 才能记录结构化 span）。
+
+_current_trace_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "jojo_current_trace_id", default=None
+)
+_current_tracer_var: contextvars.ContextVar[Any] = contextvars.ContextVar(
+    "jojo_current_tracer",
+    default=None,
+)
+
+
+def bind_current_trace(trace_id: str, tracer: Any) -> tuple[contextvars.Token, contextvars.Token]:
+    """把 trace context 绑到当前 async task（orchestrator.run 开始时调用）。"""
+    return (
+        _current_trace_id_var.set(trace_id),
+        _current_tracer_var.set(tracer),
+    )
+
+
+def unbind_current_trace(token: tuple[contextvars.Token, contextvars.Token]) -> None:
+    """解绑 trace context（orchestrator.run 结束时调用，含异常路径）。"""
+    t1, t2 = token
+    try:
+        _current_trace_id_var.reset(t1)
+    except ValueError:
+        pass  # 跨 context 时 reset 会抛，吞掉
+    try:
+        _current_tracer_var.reset(t2)
+    except ValueError:
+        pass
+
+
+def get_current_trace() -> tuple[str | None, Any]:
+    """shim.acomplete 调用：返回 (trace_id, tracer) 元组。"""
+    return _current_trace_id_var.get(), _current_tracer_var.get()
 
 
 # ---------------------------------------------------------------------------
@@ -55,6 +102,8 @@ class _RouterLLMShim:
 
     orchestrator 内部 _LLMAdapter 优先找 acomplete,找不到才退到 complete。
     shim 直接提供 acomplete,走 ModelRouter 的熔断 + 重试 + 降级全套能力。
+
+    Stage 1：通过 contextvars 拿到当前 trace_id + tracer，传给 router.chat。
     """
 
     def __init__(self, router: ModelRouter, purpose: str) -> None:
@@ -62,7 +111,13 @@ class _RouterLLMShim:
         self._purpose = purpose  # react / planner / reflection:留口子做用途区分
 
     async def acomplete(self, messages: list[dict[str, str]], **kwargs: Any) -> str:
-        resp = await self._router.chat(messages, **kwargs)
+        trace_id, tracer = get_current_trace()
+        resp = await self._router.chat(
+            messages,
+            trace_id=trace_id,
+            tracer=tracer,
+            **kwargs,
+        )
         return resp.content or ""
 
 
@@ -126,6 +181,10 @@ class ToolRegistryAdapter:
     - 按名调用工具(ReAct Action 步骤)
 
     这里不挑"业务 Agent"概念——路由层负责从哪些 Agent 拿工具、传进来。
+
+    Stage 1：invoke 时如果当前 context 有活跃 trace，自动开 tool.invoke 子 span
+    （含 tool_name / latency_ms / success / error）。不动 ToolRegistry Protocol，
+    让 ReActAgent / Planner 等调用方零改动。
     """
 
     def __init__(self, tools: list[BaseTool]) -> None:
@@ -138,38 +197,87 @@ class ToolRegistryAdapter:
         return sorted(self._tools.keys())
 
     async def invoke(self, name: str, arguments: dict[str, Any]) -> str:
+        # Stage 1：从 contextvars 拿当前 trace 上下文
+        trace_id, tracer = get_current_trace()
+        span = None
+        if trace_id and tracer is not None:
+            span = tracer.start_child_span(
+                trace_id,
+                "tool.invoke",
+                attributes={
+                    "tool_name": name,
+                    "arg_count": len(arguments) if arguments else 0,
+                    # argument 摘要（避免大对象塞 span），最多 200 字
+                    "arg_preview": _truncate_preview(arguments),
+                },
+            )
+
         tool = self._tools.get(name)
         if tool is None:
+            if span is not None:
+                tracer.set_attributes(span, {"success": False, "error": "unknown_tool"})
+                tracer.end_span(span, error=f"unknown tool: {name}")
             return f"[error] unknown tool: {name}"
+
         try:
             # BaseTool 抽象方法是 execute(BaseTool 本身没有 aexecute)
+            import time as _time
+
+            t0 = _time.perf_counter()
             result = await tool.execute(**arguments)
-            return str(result) if result is not None else ""
+            latency_ms = round((_time.perf_counter() - t0) * 1000, 2)
+            output_str = str(result) if result is not None else ""
+            if span is not None:
+                tracer.set_attributes(
+                    span,
+                    {
+                        "success": True,
+                        "latency_ms": latency_ms,
+                        "output_length": len(output_str),
+                        "output_preview": _truncate_preview(output_str),
+                    },
+                )
+                tracer.end_span(span)
+            return output_str
         except Exception as e:  # noqa: BLE001
             logger.exception("工具 [%s] 执行失败", name)
+            if span is not None:
+                tracer.set_attributes(span, {"success": False, "error": str(e)})
+                tracer.end_span(span, error=str(e))
             return f"[error] {name} failed: {e!s}"
+
+
+def _truncate_preview(obj: Any, limit: int = 200) -> str:
+    """把对象压成单行字符串预览，避免大对象塞 span（最多 200 字）。"""
+    if obj is None:
+        return ""
+    try:
+        s = repr(obj) if not isinstance(obj, str) else obj
+        s = s.replace("\n", " ").replace("\r", " ")
+        return s[:limit] + ("…" if len(s) > limit else "")
+    except Exception:  # noqa: BLE001
+        return f"<unrepr: {type(obj).__name__}>"
 
 
 # ---------------------------------------------------------------------------
 # Tracer 适配器
 # ---------------------------------------------------------------------------
 class TracerAdapter:
-    """桥接 orchestrator.Tracer(Protocol) ↔ infra.Tracer。
+    """桥接 orchestrator.Tracer(Protocol) ↔ infra.Tracer (Stage 1 升级版)。
 
-    主要差异:
-    - 协议:start_span(name, trace_id, attributes) → 真实:start_trace(trace_id, operation)
-      调换参数顺序 + 丢掉 attributes(TraceSpan 无此字段,自己存)
-    - 协议:end_span(span, error) → 真实:end_span(span, result, error)
-      BaseException 内部 str() 化
-    - 协议:log_event(trace_id, name, payload) → 真实 Tracer 没有此方法
-      自己维护 in-memory 事件队列 + logger.debug
+    Stage 1 改进:
+    - start_span 的 attributes 直接传给真实 Tracer（不再用旁路表）
+    - log_event 写到真实 Tracer 的 span（通过 trace_id 找当前 span）
+    - 自动维护 trace context（contextvars）：让 ModelRouter.shim 能拿到当前 trace_id
+    - 保留 _events 列表 + drain_events 兼容老调用方（orchestrator 路由层）
     """
 
     def __init__(self, real_tracer: Tracer) -> None:
         self._t = real_tracer
+        # trace_id -> 当前活跃 span 的映射；log_event 用它定位事件归属
+        self._current_span: dict[str, TraceSpan] = {}
+        # 兼容老调用方（drain_events）
         self._events: list[dict[str, Any]] = []
-        # attributes 是协议要求的字段,TraceSpan 没存;维护一个 id(span) → attrs 的旁路表
-        self._span_attrs: dict[int, dict[str, Any]] = {}
 
     def new_trace_id(self) -> str:
         return str(uuid.uuid4())
@@ -180,9 +288,10 @@ class TracerAdapter:
         trace_id: str,
         attributes: dict[str, Any] | None = None,
     ) -> TraceSpan:
-        span = self._t.start_trace(trace_id, name)  # 调换参数顺序
-        if attributes:
-            self._span_attrs[id(span)] = attributes
+        span = self._t.start_trace(trace_id, name, attributes=attributes or {})
+        self._current_span[trace_id] = span
+        # 把 trace_id 绑到当前 async task，让 shim.acomplete 能读到
+        self._ctx_token = bind_current_trace(trace_id, self._t)
         return span
 
     def end_span(
@@ -190,12 +299,19 @@ class TracerAdapter:
         span: TraceSpan,
         error: BaseException | None = None,
     ) -> None:
-        # 真实 end_span 是 (span, result, error) 三参;这里 result 传 None
         self._t.end_span(
             span,
-            result=None,
             error=str(error) if error is not None else None,
         )
+        # 清理 current_span（如果这是 trace 的最后一个 span）
+        for tid, s in list(self._current_span.items()):
+            if s is span:
+                del self._current_span[tid]
+                break
+        # 解绑 trace context
+        if hasattr(self, "_ctx_token"):
+            unbind_current_trace(self._ctx_token)
+            delattr(self, "_ctx_token")
 
     def log_event(
         self,
@@ -203,6 +319,11 @@ class TracerAdapter:
         name: str,
         payload: dict[str, Any],
     ) -> None:
+        # 写到真实 Tracer 的当前 span（关键升级点）
+        span = self._current_span.get(trace_id)
+        if span is not None:
+            self._t.add_event(span, name, payload)
+        # 同步保留内存副本（drain_events 兼容老调用方）
         self._events.append({"trace_id": trace_id, "name": name, "payload": payload})
         # 同步打印 debug 日志,便于线下排查
         logger.debug("orchestrator event trace=%s %s %s", trace_id, name, payload)
