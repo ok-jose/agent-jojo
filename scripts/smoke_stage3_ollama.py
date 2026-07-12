@@ -22,9 +22,6 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-import httpx
-from loguru import logger
-from openai import APIError, RateLimitError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -181,11 +178,13 @@ async def main() -> None:
     traces = await store.list_traces()
     print(f"\n[list_traces] 共 {len(traces)} 条：\n")
     for t in traces:
-        print(f"  • {t['trace_id']:<30} status={t['status']:<10} "
-              f"cost=${t['total_cost_usd']:.6f} tokens={t['total_tokens']:>4}")
+        print(
+            f"  • {t['trace_id']:<30} status={t['status']:<10} "
+            f"cost=${t['total_cost_usd']:.6f} tokens={t['total_tokens']:>4}"
+        )
 
     stats = await store.get_stats()
-    print(f"\n[get_stats]")
+    print("\n[get_stats]")
     print(f"  total_traces: {stats['total_traces']}")
     print(f"  status_breakdown: {stats['status_breakdown']}")
     print(f"  success_rate: {stats['success_rate']:.1%}")
@@ -194,7 +193,7 @@ async def main() -> None:
     print(f"  failure_breakdown: {stats['failure_breakdown']}")
 
     # ---- 看场景 2 的完整 trace ----
-    print(f"\n[get_trace(real-fallback-test)]")
+    print("\n[get_trace(real-fallback-test)]")
     detail = await store.get_trace("real-fallback-test")
     if detail:
         print(f"  status: {detail['status']}")
@@ -217,10 +216,12 @@ async def main() -> None:
 
     print("\n🎉 真实 ollama 链路验证通过！")
     print("\n📌 关键收获：")
-    print(f"   - 3 次 chat 调用全部进入 TraceStore（cost / tokens / latency / 失败原因齐全）")
-    print(f"   - 场景 2 降级链路：fake-model 不存在 → 降级到 qwen2.5:3b → 成功")
-    print(f"   - 场景 3 全失败：聚合 status=failed，failure_breakdown 反映原因")
-    print(f"   - 真实成本：{stats['total_cost_usd']:.6f} 元（local ollama 实际为 0，只是成本计算跑通）")
+    print("   - 3 次 chat 调用全部进入 TraceStore（cost / tokens / latency / 失败原因齐全）")
+    print("   - 场景 2 降级链路：fake-model 不存在 → 降级到 qwen2.5:3b → 成功")
+    print("   - 场景 3 全失败：聚合 status=failed，failure_breakdown 反映原因")
+    print(
+        f"   - 真实成本：{stats['total_cost_usd']:.6f} 元（local ollama 实际为 0，只是成本计算跑通）"
+    )
 
 
 if __name__ == "__main__":

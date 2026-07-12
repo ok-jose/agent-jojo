@@ -109,9 +109,9 @@ def main() -> None:  # noqa: PLR0915
     behaviors = {
         # tenacity 重试会调 3 次，所以这里需要 3 个 raise 行为
         "deepseek-chat": [
-            ("raise", asyncio.TimeoutError("mock timeout 1")),
-            ("raise", asyncio.TimeoutError("mock timeout 2")),
-            ("raise", asyncio.TimeoutError("mock timeout 3")),
+            ("raise", TimeoutError("mock timeout 1")),
+            ("raise", TimeoutError("mock timeout 2")),
+            ("raise", TimeoutError("mock timeout 3")),
         ],
         "qwen-plus": [("ok", FakeResp("降级后成功", 100, 50, "qwen-plus"))],
     }

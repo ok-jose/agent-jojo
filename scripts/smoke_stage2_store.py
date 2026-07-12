@@ -24,7 +24,6 @@ from sqlalchemy.pool import StaticPool
 
 from app.infrastructure.database.models import Base
 from app.infrastructure.llm.cost_calculator import calc_cost
-from app.infrastructure.llm.model_router import LLMResponse
 from app.infrastructure.trace.store import TraceStore
 from app.infrastructure.trace.tracer import Tracer
 
@@ -67,11 +66,20 @@ async def main() -> None:
 
     # Trace 1：成功
     trace_id_1 = "trace-success-001"
-    _simulate_chat(tracer, trace_id_1, model="deepseek-chat", prompt_tokens=120, completion_tokens=45, success=True)
+    _simulate_chat(
+        tracer,
+        trace_id_1,
+        model="deepseek-chat",
+        prompt_tokens=120,
+        completion_tokens=45,
+        success=True,
+    )
 
     # Trace 2：降级后成功
     trace_id_2 = "trace-degraded-002"
-    _simulate_chat_with_fallback(tracer, trace_id_2, fallback_to="qwen-plus", prompt_tokens=80, completion_tokens=30)
+    _simulate_chat_with_fallback(
+        tracer, trace_id_2, fallback_to="qwen-plus", prompt_tokens=80, completion_tokens=30
+    )
 
     # Trace 3：失败
     trace_id_3 = "trace-failed-003"
@@ -110,8 +118,8 @@ async def main() -> None:
         print(f"        events: {[e['name'] for e in span['events']]}")
 
     assert detail["status"] == "degraded", f"应为 degraded，实际 {detail['status']}"
-    assert detail["total_tokens"] == 110, f"应有 110 tokens"
-    assert len(detail["spans"]) == 3, f"应有 3 个 span（chat + router + llm.call）"
+    assert detail["total_tokens"] == 110, "应有 110 tokens"
+    assert len(detail["spans"]) == 3, "应有 3 个 span（chat + router + llm.call）"
 
     # 6. 查 stats
     print("\n=== get_stats ===\n")
@@ -133,7 +141,14 @@ async def main() -> None:
 
     # 7. 测试 upsert：再 flush 一次，验证不报错 + 数据更新
     print("\n=== Upsert 测试：再 flush 同一个 trace ===\n")
-    _simulate_chat(tracer, trace_id_1, model="deepseek-chat", prompt_tokens=200, completion_tokens=80, success=True)
+    _simulate_chat(
+        tracer,
+        trace_id_1,
+        model="deepseek-chat",
+        prompt_tokens=200,
+        completion_tokens=80,
+        success=True,
+    )
     dirty = tracer.snapshot_dirty()
     print(f"重新 flush {len(dirty)} 个 trace")
     for trace in dirty:
@@ -147,85 +162,134 @@ async def main() -> None:
     print("\n🎉 Stage 2 smoke test 全部通过！")
 
 
-def _simulate_chat(tracer: Tracer, trace_id: str, *, model: str, prompt_tokens: int, completion_tokens: int, success: bool) -> None:
+def _simulate_chat(
+    tracer: Tracer,
+    trace_id: str,
+    *,
+    model: str,
+    prompt_tokens: int,
+    completion_tokens: int,
+    success: bool,
+) -> None:
     """模拟一次 chat 调用：trace + router + llm.call + end。"""
     t0 = time.perf_counter()
     span = tracer.start_trace(trace_id, "chat", attributes={"mode": "fallback_llm"})
     router_span = tracer.start_child_span(trace_id, "model_router.chat")
-    tracer.add_event(router_span, "model_attempt", {
-        "model_id": model, "priority": 0, "weight": 1.0,
-        "breaker_state": "closed", "fallback_index": 0,
-    })
+    tracer.add_event(
+        router_span,
+        "model_attempt",
+        {
+            "model_id": model,
+            "priority": 0,
+            "weight": 1.0,
+            "breaker_state": "closed",
+            "fallback_index": 0,
+        },
+    )
     cost = calc_cost(model, prompt_tokens, completion_tokens)
-    tracer.set_attributes(router_span, {
-        "candidates": [model],
-        "selected_model": model,
-        "success": success,
-        "fallbacks": 0,
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": completion_tokens,
-        "total_tokens": prompt_tokens + completion_tokens,
-        "cost_usd": round(cost, 8),
-    })
+    tracer.set_attributes(
+        router_span,
+        {
+            "candidates": [model],
+            "selected_model": model,
+            "success": success,
+            "fallbacks": 0,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+            "cost_usd": round(cost, 8),
+        },
+    )
     tracer.end_span(router_span)
 
     llm_span = tracer.start_child_span(trace_id, "llm.call", parent_span_id=router_span.span_id)
-    tracer.set_attributes(llm_span, {
-        "model_id": model,
-        "messages_count": 1,
-        "latency_ms": 100.0,
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": completion_tokens,
-        "total_tokens": prompt_tokens + completion_tokens,
-        "cost_usd": round(cost, 8),
-        "success": success,
-    })
+    tracer.set_attributes(
+        llm_span,
+        {
+            "model_id": model,
+            "messages_count": 1,
+            "latency_ms": 100.0,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+            "cost_usd": round(cost, 8),
+            "success": success,
+        },
+    )
     tracer.end_span(llm_span)
     tracer.set_attributes(span, {"latency_ms": int((time.perf_counter() - t0) * 1000) + 100})
     tracer.end_span(span)
 
 
-def _simulate_chat_with_fallback(tracer: Tracer, trace_id: str, *, fallback_to: str, prompt_tokens: int, completion_tokens: int) -> None:
+def _simulate_chat_with_fallback(
+    tracer: Tracer, trace_id: str, *, fallback_to: str, prompt_tokens: int, completion_tokens: int
+) -> None:
     """模拟降级：第一个失败 → 第二个成功。"""
     t0 = time.perf_counter()
     span = tracer.start_trace(trace_id, "chat", attributes={"mode": "fallback_llm"})
     router_span = tracer.start_child_span(trace_id, "model_router.chat")
-    tracer.add_event(router_span, "model_attempt", {
-        "model_id": "deepseek-chat", "priority": 0, "weight": 1.0,
-        "breaker_state": "closed", "fallback_index": 0,
-    })
-    tracer.add_event(router_span, "model_skipped", {
-        "model_id": "deepseek-chat", "reason": "timeout", "error": "mock timeout",
-    })
-    tracer.add_event(router_span, "model_attempt", {
-        "model_id": fallback_to, "priority": 1, "weight": 1.0,
-        "breaker_state": "closed", "fallback_index": 1,
-    })
+    tracer.add_event(
+        router_span,
+        "model_attempt",
+        {
+            "model_id": "deepseek-chat",
+            "priority": 0,
+            "weight": 1.0,
+            "breaker_state": "closed",
+            "fallback_index": 0,
+        },
+    )
+    tracer.add_event(
+        router_span,
+        "model_skipped",
+        {
+            "model_id": "deepseek-chat",
+            "reason": "timeout",
+            "error": "mock timeout",
+        },
+    )
+    tracer.add_event(
+        router_span,
+        "model_attempt",
+        {
+            "model_id": fallback_to,
+            "priority": 1,
+            "weight": 1.0,
+            "breaker_state": "closed",
+            "fallback_index": 1,
+        },
+    )
     cost = calc_cost(fallback_to, prompt_tokens, completion_tokens)
-    tracer.set_attributes(router_span, {
-        "candidates": ["deepseek-chat", fallback_to],
-        "selected_model": fallback_to,
-        "success": True,
-        "fallbacks": 1,
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": completion_tokens,
-        "total_tokens": prompt_tokens + completion_tokens,
-        "cost_usd": round(cost, 8),
-    })
+    tracer.set_attributes(
+        router_span,
+        {
+            "candidates": ["deepseek-chat", fallback_to],
+            "selected_model": fallback_to,
+            "success": True,
+            "fallbacks": 1,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+            "cost_usd": round(cost, 8),
+        },
+    )
     tracer.end_span(router_span)
 
     # 第二个候选的 llm.call span（用于 model_usage 聚合）
     llm_span = tracer.start_child_span(trace_id, "llm.call", parent_span_id=router_span.span_id)
-    tracer.set_attributes(llm_span, {
-        "model_id": fallback_to,
-        "messages_count": 1,
-        "latency_ms": 100.0,
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": completion_tokens,
-        "total_tokens": prompt_tokens + completion_tokens,
-        "cost_usd": round(cost, 8),
-        "success": True,
-    })
+    tracer.set_attributes(
+        llm_span,
+        {
+            "model_id": fallback_to,
+            "messages_count": 1,
+            "latency_ms": 100.0,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+            "cost_usd": round(cost, 8),
+            "success": True,
+        },
+    )
     tracer.end_span(llm_span)
 
     tracer.set_attributes(span, {"latency_ms": int((time.perf_counter() - t0) * 1000) + 200})
@@ -236,19 +300,35 @@ def _simulate_chat_failure(tracer: Tracer, trace_id: str, *, model: str, error_m
     """模拟所有候选都失败。"""
     span = tracer.start_trace(trace_id, "chat", attributes={"mode": "fallback_llm"})
     router_span = tracer.start_child_span(trace_id, "model_router.chat")
-    tracer.add_event(router_span, "model_attempt", {
-        "model_id": model, "priority": 0, "weight": 1.0,
-        "breaker_state": "open", "fallback_index": 0,
-    })
-    tracer.add_event(router_span, "model_skipped", {
-        "model_id": model, "reason": "circuit_open", "error": error_msg,
-    })
-    tracer.set_attributes(router_span, {
-        "candidates": [model],
-        "success": False,
-        "fallbacks": 1,
-        "error": error_msg,
-    })
+    tracer.add_event(
+        router_span,
+        "model_attempt",
+        {
+            "model_id": model,
+            "priority": 0,
+            "weight": 1.0,
+            "breaker_state": "open",
+            "fallback_index": 0,
+        },
+    )
+    tracer.add_event(
+        router_span,
+        "model_skipped",
+        {
+            "model_id": model,
+            "reason": "circuit_open",
+            "error": error_msg,
+        },
+    )
+    tracer.set_attributes(
+        router_span,
+        {
+            "candidates": [model],
+            "success": False,
+            "fallbacks": 1,
+            "error": error_msg,
+        },
+    )
     tracer.end_span(router_span, error=error_msg)
     tracer.set_attributes(span, {"latency_ms": 50})
     tracer.end_span(span, error=error_msg)
