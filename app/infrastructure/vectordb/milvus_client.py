@@ -138,6 +138,51 @@ class MilvusManager:
             logger.exception("Milvus 插入失败 collection={}: {}", collection, exc)
             raise
 
+    async def upsert(
+        self,
+        collection: str,
+        vectors: list[list[float]],
+        metadata: list[dict[str, Any]],
+    ) -> list[str]:
+        """按主键幂等写入；已存在则覆盖，否则新增。
+
+        与 insert 等价，但调用 pymilvus Collection.upsert()。
+        适用于：
+        - 用户重新上传同名文档（chunk_id 相同则覆盖）
+        - 后台重新生成 embedding 后回填
+        - 任何"允许重复执行"的场景
+
+        主键来自 metadata 中的 id 字段（与 insert 一致）。
+        """
+        await self._ensure_connection()
+        if len(vectors) != len(metadata):
+            raise ValueError("vectors 与 metadata 长度必须一致")
+
+        ids: list[str] = []
+        texts: list[str] = []
+        doc_ids: list[str] = []
+        chunk_indexes: list[int] = []
+        for i, m in enumerate(metadata):
+            rid = m.get("id")
+            if rid is None:
+                rid = f"auto_{i}"
+            ids.append(str(rid))
+            texts.append(str(m.get("text", "")))
+            doc_ids.append(str(m.get("document_id", "")))
+            chunk_indexes.append(int(m.get("chunk_index", i)))
+
+        def _upsert() -> None:
+            col = Collection(collection, using=self._alias)
+            col.upsert([ids, texts, doc_ids, chunk_indexes, vectors])
+            col.flush()
+
+        try:
+            await _run_sync(_upsert)
+            return ids
+        except Exception as exc:
+            logger.exception("Milvus upsert 失败 collection={}: {}", collection, exc)
+            raise
+
     async def search(
         self,
         collection: str,
