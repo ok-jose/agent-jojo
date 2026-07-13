@@ -13,7 +13,7 @@ from loguru import logger
 from openai import AsyncOpenAI
 
 from app.config import get_settings
-from app.core.intent.recognizer import IntentRecognizer
+from app.core.intent.recognizer import IntentRecognizer, IntentResult
 from app.infrastructure.llm.model_router import ModelConfig, ModelRouter
 from app.infrastructure.trace.tracer import Tracer
 from app.models.schemas import ChatMessage, ChatRequest, ChatResponse
@@ -107,6 +107,40 @@ async def _try_rag_path(
         return None
 
 
+
+def _should_use_rag(
+    payload: ChatRequest,
+    intent: IntentResult,
+) -> bool:
+    """决定本次请求是否走 RAG。
+
+    优先级：
+      1. client.use_rag=True  → 强制走
+      2. client.use_rag=False → 强制不走（覆盖意图推断）
+      3. client.use_rag=None  → 按意图自动：
+         - intent='文档' 且置信度 > 0.45 → 试 RAG
+         - intent='问答' 且 sub='知识问答' 且置信度 > 0.55 → 试 RAG
+         - 其它意图（任务 / 闲聊 / 低置信度） → 不试
+
+    返回 True 表示"尝试 RAG"；RAG 路径内部还会按 min_score 阈值二次过滤。
+    """
+    if payload.use_rag is True:
+        return True
+    if payload.use_rag is False:
+        return False
+    # 自动推断
+    if intent.intent == "文档" and intent.confidence > 0.45:
+        return True
+    if (
+        intent.intent == "问答"
+        and intent.sub_intent == "知识问答"
+        and intent.confidence > 0.55
+    ):
+        return True
+    return False
+
+
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: Request, payload: ChatRequest) -> ChatResponse:
     """非流式对话：先尝试 RAG 路径（命中相关文档则带引用），无相关文档时 fallback 普通 LLM 对话。"""
@@ -127,8 +161,8 @@ async def chat(request: Request, payload: ChatRequest) -> ChatResponse:
             intent.sub_intent,
         )
 
-        # 路径 1：RAG 链路（仅当客户端 use_rag=True 时尝试）
-        if payload.use_rag:
+        # 路径 1：RAG 链路（use_rag 显式开 OR 意图自动门命中）
+        if await _should_use_rag(payload, intent):
             rag_response = await _try_rag_path(request, user_text, history)
             if rag_response is not None:
                 rag_response.trace_id = trace_id

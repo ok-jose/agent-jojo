@@ -29,7 +29,15 @@ class ChatRequest(BaseModel):
         description="单次回复最大 token 数；超过 8192 会被 Pydantic 拒绝，防止单请求撞 TPM 上限",
     )
     conversation_id: str | None = Field(default=None, description="可选会话 ID")
-    use_rag: bool = Field(default=False, description="是否走 RAG 检索增强生成")
+    use_rag: bool | None = Field(
+        default=None,
+        description=(
+            "是否走 RAG 检索增强生成。"
+            "  - True: 强制走 RAG\n"
+            "  - False: 强制不走（覆盖意图推断）\n"
+            "  - None（默认）: 按意图自动推断，文档/知识问答类问题自动走 RAG"
+        ),
+    )
 
 
 class ChatResponse(BaseModel):
