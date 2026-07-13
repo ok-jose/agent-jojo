@@ -88,6 +88,7 @@ async def upload_document(
         chunk_records.append((chunk, chunk_text))
 
     # 调 embedding 写 Milvus
+    embedding_ok = False
     if embedding is not None and milvus is not None and milvus_collection and etl.chunks:
         try:
             contents = [c[1] for c in chunk_records]
@@ -96,12 +97,12 @@ async def upload_document(
             for c in contents:
                 v = await asyncio.to_thread(embedding.embed_query, c)
                 vectors.append(v)
-            # 写 Milvus（主键用 chunk_id）
+            # 写 Milvus（主键用 chunk_id；upsert 保证幂等）
             metadata = [
                 {"id": c[0].id, "text": c[1][:65000], "document_id": doc_id, "chunk_index": i}
                 for i, c in enumerate(chunk_records)
             ]
-            milvus_ids = await milvus.insert(
+            milvus_ids = await milvus.upsert(
                 collection=milvus_collection,
                 vectors=vectors,
                 metadata=metadata,
@@ -110,22 +111,42 @@ async def upload_document(
             for chunk_obj, _ in chunk_records:
                 idx = chunk_records.index((chunk_obj, _))
                 chunk_obj.vector_id = milvus_ids[idx]
-            logger.info("Milvus 写入完成: {} 个 chunk", len(milvus_ids))
+            # 给 retriever 增量灌 BM25（让 hybrid 检索命中此 doc）
+            retriever = getattr(state, "retriever", None)
+            bm25_count = 0
+            if retriever is not None:
+                for chunk_obj, chunk_text in chunk_records:
+                    retriever.add_keyword_document(chunk_obj.id, chunk_text)
+                    bm25_count += 1
+            embedding_ok = True
+            logger.info(
+                "Milvus upsert + BM25 同步完成: {} chunks, {} BM25 entries",
+                len(milvus_ids), bm25_count,
+            )
         except Exception as exc:
-            logger.exception("Embedding / Milvus 写入失败（RAG 检索将不可用）: {}", exc)
-            # 不阻断上传，RAG 检索会找不到这条文档
+            logger.exception(
+                "Embedding / Milvus 写入失败（RAG 检索将不可用，本文档状态: embedding_failed）: {}",
+                exc,
+            )
+            # 不阻断上传，但状态如实记录
     else:
         logger.warning("RAG 组件未就绪，chunk 仅写 PG，不进 Milvus")
 
+    # 状态按 embedding 真实结果走：
+    #   embedding_ok=True → "ready"（向量 + BM25 都已就绪）
+    #   未配置 / 失败 → "embedding_failed"（PG 元数据完整，但 RAG 检索不可用）
+    doc.status = "ready" if embedding_ok else "embedding_failed"
     await session.commit()
 
     return DocumentUploadResponse(
         document_id=doc_id,
         filename=safe_name,
-        status="ready",
+        status=doc.status,
         chunk_count=len(etl.chunks),
-        message="上传并分块成功"
-        + ("（已写入 Milvus）" if chunk_records and chunk_records[0][0].vector_id else ""),
+        message=(
+            "上传并分块成功（已写入 Milvus + BM25）" if embedding_ok
+            else "上传并分块成功，但 embedding 失败，RAG 检索不可用"
+        ),
     )
 
 

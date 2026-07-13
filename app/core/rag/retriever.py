@@ -156,6 +156,24 @@ class MultiRetriever:
             self._id_to_text[did] = text
         logger.info("BM25 索引已更新，文档数: {}", len(id_to_text))
 
+    def add_keyword_document(self, doc_id: str, text: str) -> None:
+        """增量添加一条 BM25 文档（不清空旧索引）。
+
+        适用：上传路由每写完一个 chunk 就调一次，纳秒级开销。
+        与 register_keyword_documents 的关系：后者是 wholesale 替换，
+        适合启动时 / 重建索引时一次性灌全部 chunks。
+
+        :param doc_id: chunk 主键，与向量库的 id 一致
+        :param text: chunk 全文
+        """
+        self._id_to_text[doc_id] = text
+        self._bm25.add_document(doc_id, text)
+
+    def clear_keyword_documents(self) -> None:
+        """清空 BM25 索引（用于测试或重新构建）。"""
+        self._bm25.clear()
+        self._id_to_text.clear()
+
     async def retrieve(
         self, query: str, top_k: int = 10, mode: str = "hybrid"
     ) -> list[RetrievalResult]:
