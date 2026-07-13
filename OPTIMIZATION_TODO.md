@@ -24,7 +24,7 @@
 
 ---
 
-### 2. 将 RAG 系统接入 chat API 路由
+### 2. 将 RAG 系统接入 chat API 路由  ✅ DONE (v1.1, commit 7c21bc0)
 
 **背景**：RAG（retriever / reranker / generator）已完整实现，但没有任何 API 路由调用，属于死代码。
 
@@ -37,7 +37,7 @@
 
 ---
 
-### 3. 修复文档上传后不写入向量库
+### 3. 修复文档上传后不写入向量库  ✅ DONE (v1.1, commit cdf9dc3)
 
 **背景**：文档上传路由（`document.py`）只将文档存入 DB（Document + DocumentChunk），没有生成 embedding 写入 Milvus，导致 RAG 检索无法使用上传的数据。
 

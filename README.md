@@ -290,7 +290,9 @@ agent-jojo/
 
 ## 10. 路线图
 
-- **v1.1** — 性能 benchmark 扩展多模型对比、Orchestrator 接入 chat 路由、RAG chat 路径补全
+- **v1.1** — 性能 benchmark 多模型对比、Orchestrator 接入 chat 路由、**RAG chat 路径补全** ✅ 
+  - RAG 自动门（use_rag=None 走意图推断）/ 上传状态如实（ready vs embedding_failed） / Milvus upsert 幂等 / BM25 增量同步 / 答案强制 [N] 引用 
+  - 详见 [docs/RAG_CHAT_DESIGN.md](docs/RAG_CHAT_DESIGN.md)
 - **v2.0** — 端到端评测集、WebSocket 双工流、文档权限隔离、OTLP trace 导出、**evaluator 接入 trace 历史做趋势监控**
 
 **不会做**：K8s 部署 · 微服务拆分 · 多语言 SDK · 100% 测试覆盖率 · 重写 UI
