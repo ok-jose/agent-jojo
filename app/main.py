@@ -6,7 +6,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from loguru import logger
 
-from app.api.routes import agents, chat, document, health, orchestrator, traces
+from app.api.routes import (
+    agents,
+    chat,
+    document,
+    health,
+    openai_compat,
+    orchestrator,
+    traces,
+)
 from app.config import get_settings
 from app.core.rag.factory import build_embedding
 from app.core.rag.generator import RAGGenerator
@@ -211,6 +219,8 @@ def create_app() -> FastAPI:
     application.include_router(agents.router, prefix=settings.api_prefix)
     application.include_router(orchestrator.router, prefix=settings.api_prefix)
     application.include_router(traces.router, prefix=settings.api_prefix)  # Stage 2
+    # OpenAI /v1/chat/completions 兼容端点（无 api_prefix 走标准 OpenAI 路径）
+    application.include_router(openai_compat.router)
     return application
 
 
