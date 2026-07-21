@@ -11,14 +11,33 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api/chat": "http://localhost:8000",
-      "/api/documents": "http://localhost:8000",
-      "/api/traces": "http://localhost:8000",
-      "/api/health": "http://localhost:8000",
+      // 后端 FastAPI 实际路径在 /api/v1/* 下，前端为了简洁只用 /api/*
+      // 用 rewrite 把 /api/* 转换成 /api/v1/* 再打到 :8000
+      "/api/chat": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api/, "/api/v1"),
+      },
+      "/api/documents": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api/, "/api/v1"),
+      },
+      "/api/traces": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api/, "/api/v1"),
+      },
+      "/api/health": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api/, "/api/v1"),
+      },
+      // runtime server 期望 /copilotkit/* 路径，把 /api/copilotkit 剥成 /copilotkit
       "/api/copilotkit": {
         target: "http://localhost:4000",
         changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/api\/copilotkit/, ""),
+        rewrite: (p) => p.replace(/^\/api\/copilotkit/, "/copilotkit"),
       },
     },
   },
