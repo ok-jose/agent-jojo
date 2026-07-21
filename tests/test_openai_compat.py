@@ -200,7 +200,6 @@ async def test_endpoint_accepts_minimal_valid_request_parsing_only():
     这里不发起对 /chat 的 hop（避免起 /chat 链路依赖），只验端点接受 schema
     后再 chat_req 转换是否成功。完整 E2E 留给真实环境集成。
     """
-    app = _make_min_app()
     # 装一个 stub /chat 路由，让内部 hop 能返回 200
     real_app = _make_min_app()
     @real_app.post("/chat")
