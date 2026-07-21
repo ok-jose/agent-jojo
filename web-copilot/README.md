@@ -5,14 +5,14 @@
 
 ## 状态：v0 搭壳
 
-搭壳已经完成，意味着：
-
 - ✅ Vite + React + TypeScript 工程
 - ✅ CopilotKit Chat UI 接入
 - ✅ Hono runtime server 结构跑通
-- ✅ vite proxy 多端点分流
-- ⏳ 真实后端 OpenAI 兼容端点（v1.1 下个 milestone）
-- ⏳ LangGraph native 接入（v1.0 milestone）
+- ✅ vite proxy 多端点分流（/api/* 正确转发 :8000 与 :4000）
+- ✅ FastAPI /v1/chat/completions OpenAI 兼容端点（后端）
+- ⚠️ `openai` 是 CopilotKit OpenAIAdapter 的占位 dep —— ESM 顶层
+  `import "openai"` 必须有包存在；我们不走真 OpenAI SDK
+- ⏳ LangGraph native 接入（v1.0 milestone，代替 OpenAI 通用接口）
 - ⏳ Generative UI（`useCopilotAction` 渲染 citations）
 - ⏳ 流式响应 / WebSocket
 
