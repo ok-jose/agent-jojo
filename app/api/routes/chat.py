@@ -162,7 +162,7 @@ async def chat(request: Request, payload: ChatRequest) -> ChatResponse:
         )
 
         # 路径 1：RAG 链路（use_rag 显式开 OR 意图自动门命中）
-        if await _should_use_rag(payload, intent):
+        if _should_use_rag(payload, intent):
             rag_response = await _try_rag_path(request, user_text, history)
             if rag_response is not None:
                 rag_response.trace_id = trace_id
