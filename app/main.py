@@ -174,7 +174,7 @@ async def lifespan(app: FastAPI):
                 rag_llm = ChatOpenAI(
                     model=settings.openai_model,
                     api_key=SecretStr(settings.openai_api_key) if settings.openai_api_key else None,
-                    base_url=settings.openai_base_url or None,
+                    base_url=settings.openai_api_base or None,
                     temperature=0.3,  # RAG 生成偏保守
                 )
                 app.state.rag_generator = RAGGenerator(
