@@ -155,10 +155,17 @@ async def openai_chat_completions(
 
     chat_req = _openai_to_internal(payload)
 
-    # ASGITransport 同 app 内 hop，零网络出口开销；测试也用同一套机制。
+    # ASGITransport 同 app 内 hop，零网络出口开销。
+    # /chat 实际路径是 settings.api_prefix + "/chat"，运行时拼，测试用最小 app 时是 "/chat"。
+    api_prefix = (
+        request.app.state.api_prefix
+        if hasattr(request.app.state, "api_prefix")
+        else "/api/v1"
+    )
+    chat_path = f"{api_prefix.rstrip('/')}/chat"
     transport = httpx.ASGITransport(app=request.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
-        upstream = await c.post("/chat", json=chat_req.model_dump())
+        upstream = await c.post(chat_path, json=chat_req.model_dump())
 
     if upstream.status_code != 200:
         # /chat 报错时把 body 透传给 OpenAI 客户端，方便调试
