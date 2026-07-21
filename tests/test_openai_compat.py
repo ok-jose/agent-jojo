@@ -10,8 +10,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -204,7 +202,6 @@ async def test_endpoint_accepts_minimal_valid_request_parsing_only():
     """
     app = _make_min_app()
     # 装一个 stub /chat 路由，让内部 hop 能返回 200
-    from fastapi import FastAPI as _FastAPI
     real_app = _make_min_app()
     @real_app.post("/chat")
     async def _stub_chat():
