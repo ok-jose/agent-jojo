@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
 from loguru import logger
 
 from app.api.routes import (
@@ -27,6 +28,53 @@ from app.infrastructure.database.session import (
 from app.infrastructure.trace.store import TraceStore
 from app.infrastructure.trace.tracer import Tracer
 from app.infrastructure.vectordb.milvus_client import MilvusManager
+
+
+def _inject_security_schemes(application: FastAPI) -> None:
+    """在生成的 OpenAPI schema 上塞 components.securitySchemes。
+
+    为什么不在 APIRouter 上加 openapi_security：因为 FastAPI 在
+    router-level dependencies 与 openapi_security 之间没有自动同步，
+    直接覆写 schema 更直观。
+
+    行为：
+      - 默认要求鉴权（/docs 上方会出现 Authorize 按钮）
+      - /health 通过路由级 openapi_extra 标记 public——见 server.ts 的
+        override（health 不能因鉴权被拒接）
+    """
+    def _custom_openapi():
+        if application.openapi_schema:
+            return application.openapi_schema
+        schema = get_openapi(
+            title=application.title,
+            version=application.version,
+            description=application.description,
+            routes=application.routes,
+            tags=application.openapi_tags,  # 透传构造时设置的 tags
+        )
+        # securitySchemes 定义
+        schema.setdefault("components", {}).setdefault("securitySchemes", {})
+        schema["components"]["securitySchemes"]["ApiKey"] = {
+            "type": "apiKey",
+            "in": "header",
+            "name": "X-API-Key",
+            "description": (
+                "dev 模式（AGENT_JOJO_API_KEY_REQUIRED=false）下可省；"
+                "生产填入 AGENT_JOJO_API_KEY 等值即可。也可走 Authorization: Bearer 头。"
+            ),
+        }
+        # 全局默认需要 ApiKey
+        schema["security"] = [{"ApiKey": []}]
+        # /health/* 标记 public：扫路由给 operations 打 security=[]
+        for path, methods in schema.get("paths", {}).items():
+            if path.endswith("/health") or "/health/" in path:
+                for method, op in methods.items():
+                    if isinstance(op, dict):
+                        op["security"] = []  # public
+        application.openapi_schema = schema
+        return schema
+
+    application.openapi = _custom_openapi  # type: ignore[assignment]
 
 
 @asynccontextmanager
@@ -210,9 +258,29 @@ def create_app() -> FastAPI:
     settings = get_settings()
     application = FastAPI(
         title=settings.app_name,
+        version="0.3.0",
+        description=(
+            "agent-jojo: 多模型路由 + RAG + 业务 Agent + 完整可观测层的 FastAPI 后端。\n\n"
+            "**生产鉴权**：除 `/health/*` 以外所有路由要求 `X-API-Key` header "
+            "(或 `Authorization: Bearer <key>`)。生产环境设置 `AGENT_JOJO_API_KEY_REQUIRED=true`。"
+        ),
         debug=settings.debug,
         lifespan=lifespan,
+        openapi_tags=[
+            {"name": "health", "description": "健康探针（探活 / readiness）"},
+            {"name": "chat", "description": "对话 / 文档 RAG / OpenAI 兼容"},
+            {"name": "documents", "description": "文档上传 / 列表"},
+            {"name": "agents", "description": "业务 Agent list / 单 agent invoke"},
+            {"name": "orchestrator", "description": "Harness Engine: 多 agent 编排"},
+            {"name": "traces", "description": "Stage 2 trace 持久化 + 实时查"},
+            {"name": "openai-compat", "description": "OpenAI /v1/chat/completions 兼容"},
+        ],
     )
+
+    # 注入 securitySchemes：让 /docs 上的 Authorize 按钮可以弹窗填 API key
+    _inject_security_schemes(application)
+
+    application.include_router(health.router, prefix=settings.api_prefix)
     application.include_router(health.router, prefix=settings.api_prefix)
     application.include_router(chat.router, prefix=settings.api_prefix)
     application.include_router(document.router, prefix=settings.api_prefix)

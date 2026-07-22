@@ -15,13 +15,13 @@ from app.infrastructure.database.session import get_async_session
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health")
+@router.get("/health", operation_id="health_liveness")
 async def health() -> dict[str, str]:
     """轻量存活探针（不访问外部依赖）。"""
     return {"status": "ok"}
 
 
-@router.get("/health/ready")
+@router.get("/health/ready", operation_id="health_readiness")
 async def health_ready(
     session: AsyncSession = Depends(get_async_session),
 ) -> dict[str, Any]:
