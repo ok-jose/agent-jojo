@@ -1,26 +1,38 @@
 import { useState } from "react";
 import { CopilotKit, useCopilotAction } from "@copilotkit/react-core";
 import { CopilotChat } from "@copilotkit/react-ui";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { DocumentSidebar } from "./components/DocumentSidebar";
 import { CitationList } from "./components/CitationList";
+import { Navigation } from "./components/Navigation";
+import { AgentTestbed } from "./pages/AgentTestbed";
+import { TraceDashboard } from "./pages/TraceDashboard";
+import { VectorDB } from "./pages/VectorDB";
+import { Evaluator } from "./pages/Evaluator";
 
 /**
- * agent-jojo Copilot —— 左侧：已上传文档列表 / 右侧：对话 UI
+ * agent-jojo Copilot —— 多页结构（v2）
  *
- * CopilotKit runtime: vite proxy → :4000/runtime → :8000/FastAPI
- * 文档侧栏: 直接 fetch /api/v1/documents（不带 chat 协议）
+ * 路由（Navigation.tsx 侧栏固定 w-56，左侧 224px；右侧内容靠 ml-56 让位）：
+ *   /                对话（CopilotChat + DocumentSidebar）
+ *   /agent-testbed   Agent 测试台（手动 invoke / 编排器）
+ *   /trace           Trace 看板（list / detail / stats）
+ *   /vectors         向量库（Milvus 集合 stats / chunks / search）
+ *   /evaluator       Evaluator 调试器（mock output → 多维度打分）
+ *
+ * <CopilotKit> 包在最外层，所有路由都能拿到 context；
+ * 实际只在 ChatPage 用 useCopilotAction，其它页面纯 fetch /api/v1/*。
+ * <BrowserRouter> 嵌在 <CopilotKit> 里：react-router 不依赖 provider，但反过来无害。
  */
 
 /**
- * 在 CopilotKit provider 内调用 useCopilotAction。
- * useCopilotAction 必须挂在 <CopilotKit runtimeUrl/agent> 下面。
+ * 渲染 RAG 引用卡片。必须挂在 <CopilotKit> 下，且仅在 chat 路由挂载时注册。
+ * 切到 /agent-testbed 时 ChatPage 卸载，action 自动注销；切回 / 重新注册。
  */
 function RenderCitationsAction() {
   useCopilotAction({
     name: "render_citations",
     description: "渲染 RAG 检索的引用卡片（inline 在 chat 气泡下方）",
-    // CopilotKit v1.63 getActionConfig 需要 available=frontend 才能识别
-    // 仅 render 不够，会抛 Invalid action configuration
     available: "frontend",
     parameters: [
       { name: "query", type: "string", description: "原始查询" },
@@ -44,46 +56,50 @@ function RenderCitationsAction() {
   return null;
 }
 
-export function App() {
-  // 文档上传后会 +1，sidebar 重新拉列表（在后续 commit 接上传组件时触发）
+function ChatPage() {
   const [docRefresh, setDocRefresh] = useState(0);
-  const handleUploaded = () => setDocRefresh((n) => n + 1);
+  return (
+    <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+      <RenderCitationsAction />
+      <DocumentSidebar
+        refreshSignal={docRefresh}
+        onUploaded={() => setDocRefresh((n) => n + 1)}
+      />
+      <main style={{ flex: 1, overflow: "auto", minWidth: 0 }}>
+        <CopilotChat
+          labels={{
+            title: "agent-jojo",
+            initial:
+              "你好，问任何关于文档 / Agent / trace / RAG 的问题。我会自动门 RAG 并带 [1] [2] 引用回答。",
+          }}
+        />
+      </main>
+    </div>
+  );
+}
 
+export function App() {
   return (
     <CopilotKit runtimeUrl="/api/copilotkit" agent="agent_jojo">
-      <div style={{ display: "flex", flexDirection: "column", height: "100vh", fontFamily: "system-ui, sans-serif" }}>
-        <RenderCitationsAction />
-        <header
+      <BrowserRouter>
+        <Navigation />
+        <div
           style={{
-            padding: "12px 20px",
-            background: "#0a0a0a",
-            color: "#fff",
-            borderBottom: "1px solid #1a1a1a",
+            marginLeft: 224, // Tailwind w-56 = 14rem = 224px，让出 Navigation 固定侧栏
             display: "flex",
-            alignItems: "center",
-            gap: 16,
-            flexShrink: 0,
+            flexDirection: "column",
+            height: "100vh",
           }}
         >
-          <strong>agent-jojo Copilot</strong>
-          <span style={{ opacity: 0.6, fontSize: 13 }}>
-            FastAPI + LangGraph + RAG + trace
-          </span>
-        </header>
-
-        <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-          <DocumentSidebar refreshSignal={docRefresh} onUploaded={handleUploaded} />
-          <main style={{ flex: 1, overflow: "auto", minWidth: 0 }}>
-            <CopilotChat
-              labels={{
-                title: "agent-jojo",
-                initial:
-                  "你好，问任何关于文档 / Agent / trace / RAG 的问题。我会自动门 RAG 并带 [1] [2] 引用回答。",
-              }}
-            />
-          </main>
+          <Routes>
+            <Route path="/" element={<ChatPage />} />
+            <Route path="/agent-testbed" element={<AgentTestbed />} />
+            <Route path="/trace" element={<TraceDashboard />} />
+            <Route path="/vectors" element={<VectorDB />} />
+            <Route path="/evaluator" element={<Evaluator />} />
+          </Routes>
         </div>
-      </div>
+      </BrowserRouter>
     </CopilotKit>
   );
 }
