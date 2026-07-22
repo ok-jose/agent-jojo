@@ -36,7 +36,7 @@ export function App() {
         </header>
 
         <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-          <DocumentSidebar refreshSignal={docRefresh} />
+          <DocumentSidebar refreshSignal={docRefresh} onUploaded={handleUploaded} />
           <main style={{ flex: 1, overflow: "auto", minWidth: 0 }}>
             <CopilotChat
               labels={{

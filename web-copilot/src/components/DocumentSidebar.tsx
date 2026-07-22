@@ -11,14 +11,8 @@
  */
 
 import { useEffect, useState } from "react";
-
-export interface DocumentInfo {
-  id: string;
-  filename: string;
-  mime_type: string | null;
-  status: string;
-  created_at: string | null;
-}
+import { DocumentUpload } from "./DocumentUpload";
+import type { DocumentInfo } from "./types";
 
 const STATUS_COLOR: Record<string, string> = {
   ready: "#0a3d0a",
@@ -87,6 +81,8 @@ export function DocumentSidebar({ refreshSignal }: { refreshSignal: number }) {
         boxSizing: "border-box",
       }}
     >
+      <DocumentUpload onUploaded={onUploaded} />
+
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         <strong style={{ fontSize: 14 }}>📚 文档</strong>
         <button
