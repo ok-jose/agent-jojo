@@ -94,6 +94,15 @@ class Settings(BaseSettings):
         description='OTLP HTTP headers，k1=v1,k2=v2（Langfuse Basic Auth 用）',
     )
 
+    # ─── chat 端点编排模式（D1 step 2 / Route D）───
+    # "chat"     = chat.py 原路径（intent + _try_rag_path + 直接 OpenAI）
+    # "langgraph" = 走 LangGraphOrchestrator（包 AgentOrchestrator.run）
+    # 默认 "chat"：保持向后兼容；验证 langgraph 路径稳了再翻
+    chat_default_mode: str = Field(
+        default="chat",
+        description='chat 端点编排模式：chat | langgraph',
+    )
+
     host: str = Field(default="0.0.0.0", description="监听地址")
     port: int = Field(default=8000, description="监听端口")
 

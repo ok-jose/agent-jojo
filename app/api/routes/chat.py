@@ -59,6 +59,24 @@ def _build_router() -> ModelRouter:
     return _get_router()
 
 
+# D1 step 2 / Route D：chat 端点的 LangGraph 编排路径单例
+_langgraph_singleton: Any = None
+
+
+def _get_langgraph() -> Any:
+    """懒加载 LangGraphOrchestrator（包 AgentOrchestrator）。
+
+    复用 orchestrator.py 的 _get_orchestrator()，避免重复构造 ModelRouter /
+    工具注册表 / 熔断器。"""
+    global _langgraph_singleton
+    if _langgraph_singleton is None:
+        from app.api.routes.orchestrator import _get_orchestrator
+        from app.core.agent.langgraph_adapter import LangGraphOrchestrator
+
+        _langgraph_singleton = LangGraphOrchestrator(_get_orchestrator())
+    return _langgraph_singleton
+
+
 async def _try_rag_path(
     request: Request,
     user_text: str,
@@ -171,6 +189,40 @@ async def chat(request: Request, payload: ChatRequest) -> ChatResponse:
     try:
         user_text = payload.messages[-1].content if payload.messages else ""
         history = payload.messages[:-1] if payload.messages else []
+
+        # D1 step 2：CHAT_DEFAULT_MODE=langgraph 时走 LangGraph 编排
+        settings = get_settings()
+        if settings.chat_default_mode == "langgraph":
+            from app.core.agent.orchestrator import IntentContext
+
+            lg = _get_langgraph()
+            session_id = (
+                payload.session_id
+                if hasattr(payload, "session_id") and payload.session_id
+                else str(uuid.uuid4())
+            )
+            intent_ctx = IntentContext()  # 底层会跑自己的 intent 识别
+            lg_resp = await lg.ainvoke(
+                user_text, session_id=session_id, intent=intent_ctx
+            )
+            _tracer.end_span(
+                span,
+                result={
+                    "mode": "langgraph",
+                    "underlying_mode": lg_resp.mode_used,
+                    "answer_len": len(lg_resp.answer),
+                },
+            )
+            return ChatResponse(
+                id=str(uuid.uuid4()),
+                model=settings.openai_model or "langgraph",
+                content=lg_resp.answer,
+                trace_id=lg_resp.trace_id,
+                usage=None,
+                citations=None,
+                retrieved_chunks=None,
+                rag_used=False,  # TODO: 从 lg_resp.steps 推断
+            )
 
         # 意图识别（用于 RAG 触发 + 普通对话的澄清注入）
         intent = await _intent.recognize(user_text)
