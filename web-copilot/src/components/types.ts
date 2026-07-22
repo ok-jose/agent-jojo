@@ -18,3 +18,16 @@ export interface DocumentUploadResponse {
   chunk_count: number;
   message: string;
 }
+
+export interface Citation {
+  index: number;
+  result_id: string;
+  snippet: string;
+}
+
+export interface RetrievalResult {
+  id: string;
+  content: string;
+  score?: number;
+  source?: string;
+}

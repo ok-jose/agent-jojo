@@ -105,6 +105,15 @@ class FastAPIProxyAgent extends AbstractAgent {
           }
           const body = (await resp.json()) as {
             choices: Array<{ message: { content: string } }>;
+            agent_jojo?: {
+              citations?: Array<{
+                index: number;
+                result_id: string;
+                snippet: string;
+              }>;
+              query?: string;
+              rag_used?: boolean;
+            };
           };
           const content: string =
             body?.choices?.[0]?.message?.content ?? "(无响应)";
@@ -121,6 +130,38 @@ class FastAPIProxyAgent extends AbstractAgent {
             runId,
             messageId,
           } as BaseEvent);
+
+          // Generative UI：把 RAG citations 通过 tool_call 事件传给前端。
+          // 前端 useCopilotAction({ name: "render_citations" }) 会渲染
+          // 可展开的引用列表（react 端 inline 在 chat 气泡下方）。
+          const ext = body?.agent_jojo;
+          if (ext && ext.citations && ext.citations.length > 0) {
+            const toolCallId = `cite-${runId}`;
+            subscriber.next({
+              type: "TOOL_CALL_START" as any,
+              threadId,
+              runId,
+              toolCallId,
+              toolCallName: "render_citations",
+              parentMessageId: messageId,
+            } as BaseEvent);
+            subscriber.next({
+              type: "TOOL_CALL_ARGS" as any,
+              threadId,
+              runId,
+              toolCallId,
+              delta: JSON.stringify({
+                query: ext.query ?? "",
+                citations: ext.citations,
+              }),
+            } as BaseEvent);
+            subscriber.next({
+              type: "TOOL_CALL_END" as any,
+              threadId,
+              runId,
+              toolCallId,
+            } as BaseEvent);
+          }
           subscriber.next({
             type: EventType.RUN_FINISHED,
             threadId,

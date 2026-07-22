@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { CopilotKit } from "@copilotkit/react-core";
+import { CopilotKit, useCopilotAction } from "@copilotkit/react-core";
 import { CopilotChat } from "@copilotkit/react-ui";
 import { DocumentSidebar } from "./components/DocumentSidebar";
+import { CitationList } from "./components/CitationList";
 
 /**
  * agent-jojo Copilot —— 左侧：已上传文档列表 / 右侧：对话 UI
@@ -10,6 +11,36 @@ import { DocumentSidebar } from "./components/DocumentSidebar";
  * 文档侧栏: 直接 fetch /api/v1/documents（不带 chat 协议）
  */
 
+/**
+ * 在 CopilotKit provider 内调用 useCopilotAction。
+ * useCopilotAction 必须挂在 <CopilotKit runtimeUrl/agent> 下面。
+ */
+function RenderCitationsAction() {
+  useCopilotAction({
+    name: "render_citations",
+    description: "渲染 RAG 检索的引用卡片（inline 在 chat 气泡下方）",
+    parameters: [
+      { name: "query", type: "string", description: "原始查询" },
+      {
+        name: "citations",
+        type: "object[]",
+        description: "引用数组：{index, result_id, snippet}",
+      },
+    ],
+    render: ({ args }: { args: Record<string, unknown> }) => (
+      <CitationList
+        args={
+          args as {
+            query?: string;
+            citations?: { index: number; result_id: string; snippet: string }[];
+          }
+        }
+      />
+    ),
+  });
+  return null;
+}
+
 export function App() {
   // 文档上传后会 +1，sidebar 重新拉列表（在后续 commit 接上传组件时触发）
   const [docRefresh, setDocRefresh] = useState(0);
@@ -17,6 +48,7 @@ export function App() {
   return (
     <CopilotKit runtimeUrl="/api/copilotkit" agent="agent_jojo">
       <div style={{ display: "flex", flexDirection: "column", height: "100vh", fontFamily: "system-ui, sans-serif" }}>
+        <RenderCitationsAction />
         <header
           style={{
             padding: "12px 20px",
