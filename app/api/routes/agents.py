@@ -15,10 +15,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from loguru import logger
 
 from app.agents._base.base_agent import BaseBusinessAgent
+from app.api.middleware.auth import require_api_key
 from app.api.routes.chat import _get_router
 from app.models.schemas import (
     AgentInvokeRequest,
@@ -28,7 +29,10 @@ from app.models.schemas import (
     EvaluationReportDTO,
 )
 
-router = APIRouter(tags=["agents"])
+router = APIRouter(
+    dependencies=[Depends(require_api_key)],
+    tags=["agents"]
+)
 
 # Agent 注册表：name → (Agent 类, 显示名, 描述)
 # 新增业务 Agent 时只在这里加一行，路由层自动暴露。

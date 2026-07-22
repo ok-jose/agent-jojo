@@ -32,13 +32,17 @@ import uuid
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from loguru import logger
 from pydantic import BaseModel, ConfigDict
 
+from app.api.middleware.auth import require_api_key
 from app.models.schemas import ChatMessage, ChatRequest
 
-router = APIRouter(tags=["openai-compat"])
+router = APIRouter(
+    dependencies=[Depends(require_api_key)],
+    tags=["openai-compat"]
+)
 
 
 class OpenAIChatRequest(BaseModel):

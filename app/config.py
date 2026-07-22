@@ -54,6 +54,14 @@ class Settings(BaseSettings):
     app_env: str = Field(default="development", description="运行环境")
     debug: bool = Field(default=False, description="调试模式")
     api_prefix: str = Field(default="/api/v1", description="API 前缀")
+    api_key: str = Field(
+        default="",
+        description="agent-jojo API key（与 OPENAI_API_KEY 无关）"
+    )
+    api_key_required: bool = Field(
+        default=False,
+        description="强制鉴权（生产环境开启）"
+    )
     host: str = Field(default="0.0.0.0", description="监听地址")
     port: int = Field(default=8000, description="监听端口")
 

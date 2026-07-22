@@ -7,18 +7,22 @@ import uuid
 from collections.abc import AsyncIterator
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from loguru import logger
 from openai import AsyncOpenAI
 
+from app.api.middleware.auth import require_api_key
 from app.config import get_settings
 from app.core.intent.recognizer import IntentRecognizer, IntentResult
 from app.infrastructure.llm.model_router import ModelConfig, ModelRouter
 from app.infrastructure.trace.tracer import Tracer
 from app.models.schemas import ChatMessage, ChatRequest, ChatResponse
 
-router = APIRouter(tags=["chat"])
+router = APIRouter(
+    dependencies=[Depends(require_api_key)],
+    tags=["chat"]
+)
 
 _tracer = Tracer()
 _intent = IntentRecognizer()

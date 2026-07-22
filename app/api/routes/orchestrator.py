@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import dataclasses
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 
 from app.agents.cs_agent.agent import CustomerServiceAgent
 from app.agents.hr_agent.agent import HRAgent
+from app.api.middleware.auth import require_api_key
 from app.api.routes.chat import _get_router
 from app.config import get_settings
 from app.core.agent.adapters import (
@@ -37,7 +38,10 @@ from app.models.schemas import (
     ReflectionReportDTO,
 )
 
-router = APIRouter(tags=["orchestrator"])
+router = APIRouter(
+    dependencies=[Depends(require_api_key)],
+    tags=["orchestrator"]
+)
 
 # 编排器单例:首次访问时构建,后续请求直接复用(共享 HTTP 连接池 + 熔断器)
 _orchestrator_singleton: AgentOrchestrator | None = None

@@ -16,8 +16,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from app.api.middleware.auth import require_api_key
 from app.models.schemas import (
     SpanDTO,
     SpanEventDTO,
@@ -26,7 +27,10 @@ from app.models.schemas import (
     TraceSummaryDTO,
 )
 
-router = APIRouter(tags=["traces"])
+router = APIRouter(
+    dependencies=[Depends(require_api_key)],
+    tags=["traces"]
+)
 
 
 def _get_store(request: Request):
