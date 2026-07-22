@@ -1,0 +1,38 @@
+{
+  "_comment": "agent-jojo v2.0 eval set：每条 query 跑 /v1/chat/completions 后断点期望",
+  "_filters": "tests/test_eval_set.py 会加载这份，自动用 monkeypatch 在沙箱跑",
+  "cases": [
+    {
+      "id": "case-001",
+      "query": "什么是 RAG？",
+      "must_include_any_keyword": ["RAG", "检索", "文档", "生成"],
+      "must_have_citations": true,
+      "min_citation_count": 1,
+      "expect_rag_used": true,
+      "_why": "知识问答高置信度（conf=0.57），auto-gate 必触发"
+    },
+    {
+      "id": "case-002",
+      "query": "你好",
+      "must_include_any_keyword": ["你好", "帮", "问题", "问"],
+      "must_have_citations": false,
+      "expect_rag_used": false,
+      "_why": "闲聊强信号，auto-gate 不触发 → 无 RAG 也无引用"
+    },
+    {
+      "id": "case-003",
+      "query": "前端页面性能优化建议",
+      "must_include_any_keyword": ["性能", "前端", "页面", "加载", "资源"],
+      "must_have_citations": false,
+      "expect_rag_used": true,
+      "_why": "auto-gate 默认试 RAG，但样例不指定必命中（实际可能命中 README/测试文档）"
+    },
+    {
+      "id": "case-004",
+      "query": "happy path: 反馈完整的文档检索",
+      "must_include_any_keyword": ["happy", "path", "检索"],
+      "must_have_citations": false,
+      "expect_rag_used": true
+    }
+  ]
+}
