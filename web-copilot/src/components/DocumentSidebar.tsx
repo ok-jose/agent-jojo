@@ -57,7 +57,7 @@ export function DocumentSidebar({
     setLoading(true);
     setError(null);
     try {
-      const r = await fetch("/api/v1/documents");
+      const r = await fetch("/api/documents");
       if (!r.ok) {
         setError(`HTTP ${r.status}`);
         return;
