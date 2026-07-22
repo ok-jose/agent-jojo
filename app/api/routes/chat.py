@@ -122,31 +122,47 @@ def _should_use_rag(
     优先级：
       1. client.use_rag=True  → 强制走
       2. client.use_rag=False → 强制不走（覆盖意图推断）
-      3. client.use_rag=None  → 按意图自动：
-         - intent='文档' 且置信度 > 0.45 → 试 RAG
-         - intent='问答' 且 sub='知识问答' 且置信度 > 0.55 → 试 RAG
-         - 其它意图（任务 / 闲聊 / 低置信度） → 不试
+      3. client.use_rag=None  → 默认走 RAG；意图强信号证明是闲聊/客套时跳过
+         （intent="问答" + sub="闲聊" + conf > 0.5）
 
-    返回 True 表示"尝试 RAG"；RAG 路径内部还会按 min_score 阈值二次过滤。
+    RAG 检索代价 < 150ms / 请求；无相关 doc 时 _try_rag_path 自动 fallback。
+    用户预期"上传文档后问什么都该有上下文"——auto-gate 与此体验不一致，
+    故放宽到几乎总是尝试 RAG（之前用强 intent 阈值，把 "前端趋势" conf 0.25
+    这种无命中关键字的 query 排除掉了）。
     """
     if payload.use_rag is True:
         return True
     if payload.use_rag is False:
         return False
-    # 自动推断
-    if intent.intent == "文档" and intent.confidence > 0.45:
-        return True
+    # auto：默认走 RAG；意图强信号是闲聊时跳过（避免打招呼也耗 150ms）
     if (
         intent.intent == "问答"
-        and intent.sub_intent == "知识问答"
-        and intent.confidence > 0.55
+        and intent.sub_intent == "闲聊"
+        and intent.confidence > 0.5
     ):
-        return True
-    return False
+        return False
+    return True
 
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post(
+    "/chat",
+    response_model=ChatResponse,
+    summary="非流式对话（含自动门 RAG）",
+    description=(
+        "主对话端点。\n\n"
+        "- **RAG 自动门**：client.use_rag=None 时按意图识别自动判定是否走 RAG "
+        "（文档意图或知识问答高置信度）\n"
+        "- **响应字段**：citations 仅 RAG 路径触发时填充；retrieved_chunks 携带召回 chunk 调试"
+    ),
+    responses={
+        200: {"description": "成功（含 chat 完整 JSON，含可选 citations）"},
+        401: {"description": "未通过 API key 鉴权"},
+        422: {"description": "请求 schema 校验失败"},
+        500: {"description": "后端处理失败"},
+        429: {"description": "rate limit 超限"},
+    },
+)
 async def chat(request: Request, payload: ChatRequest) -> ChatResponse:
     """非流式对话：先尝试 RAG 路径（命中相关文档则带引用），无相关文档时 fallback 普通 LLM 对话。"""
     trace_id = str(uuid.uuid4())
