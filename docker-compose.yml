@@ -1,5 +1,9 @@
 services:
   app:
+    # 默认不进任何 profile：OrbStack/Docker daemon 启动时不会拉起，
+    # 避免跟本地 uvicorn 抢 :8000。需要容器化跑 FastAPI 时显式：
+    #   docker compose --profile app up -d
+    profiles: ["app"]
     build:
       context: .
       dockerfile: Dockerfile
