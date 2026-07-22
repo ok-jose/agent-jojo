@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import pytest
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
 
 import app.api.middleware.rate_limit as rl_mod

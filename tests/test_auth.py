@@ -16,9 +16,9 @@ import pytest
 from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
 
+import app.api.middleware.auth as auth_mod
 from app.api.middleware.auth import require_api_key
 from app.config import Settings
-import app.api.middleware.auth as auth_mod
 
 
 def _make_app() -> FastAPI:
