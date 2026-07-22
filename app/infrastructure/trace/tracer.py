@@ -18,6 +18,9 @@ from typing import Any
 
 from loguru import logger
 
+# OTLP bridge —— env 没配 endpoint 时所有 mirror_* 都是 no-op
+from app.infrastructure.trace import otlp_bridge
+
 
 @dataclass
 class SpanEvent:
@@ -111,6 +114,10 @@ class Tracer:
             rec.spans.append(span)
             self._current_parent[trace_id] = span.span_id
             logger.debug("trace={} span={} op={} 开始", trace_id, span.span_id, operation)
+            # OTLP 镜像（env 关闭时 no-op）
+            otlp_bridge.mirror_start(
+                span.span_id, operation, parent_span_id=None, attributes=attributes
+            )
             return span
 
     def start_child_span(
@@ -146,6 +153,10 @@ class Tracer:
             )
             rec.spans.append(span)
             self._current_parent[trace_id] = span.span_id
+            # OTLP 镜像（env 关闭时 no-op）
+            otlp_bridge.mirror_start(
+                span.span_id, operation, parent_span_id=parent, attributes=attributes
+            )
             return span
 
     def end_span(
@@ -178,6 +189,10 @@ class Tracer:
                 span.error = error
             # Stage 2：标记 dirty，让 background flusher 把它写库
             self._dirty.add(span.trace_id)
+            # OTLP 镜像（env 关闭时 no-op）
+            otlp_bridge.mirror_end(
+                span.span_id, error=error, result=result, extra_attributes=span.attributes
+            )
             logger.debug(
                 "trace={} span={} op={} 结束 error={}",
                 span.trace_id,
@@ -233,6 +248,10 @@ class Tracer:
                     name=name,
                     attributes=attributes or {},
                 )
+            )
+            # OTLP 镜像（env 关闭时 no-op）
+            otlp_bridge.mirror_event(
+                span.span_id, name, attributes
             )
 
     def list_traces(self, limit: int = 50) -> list[TraceRecord]:

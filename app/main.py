@@ -83,6 +83,21 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     logger.info("启动 {} ({})", settings.app_name, settings.app_env)
 
+    # OTLP trace exporter（D4 / Route D）—— env 关闭时 init_otlp 返 False，no-op
+    from app.infrastructure.trace.otlp_bridge import init_otlp  # noqa: PLC0415
+
+    headers_dict: dict[str, str] = {}
+    if settings.otel_headers:
+        for pair in settings.otel_headers.split(","):
+            if "=" in pair:
+                k, v = pair.split("=", 1)
+                headers_dict[k.strip()] = v.strip()
+    init_otlp(
+        service_name=settings.otel_service_name,
+        endpoint=settings.otel_endpoint,
+        headers=headers_dict or None,
+    )
+
     # DB 引擎
     engine = init_engine(settings.database_url)
     configure_session(engine)

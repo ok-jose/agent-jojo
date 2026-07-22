@@ -74,6 +74,26 @@ class Settings(BaseSettings):
         default=60,
         description="窗口大小（默认 60s）"
     )
+
+    # ─── OTLP trace 导出（D4 / Route D）───
+    # 留空即不启用；填了 endpoint 自动镜像到 OTLP/HTTP。
+    # 配合 Jaeger / Langfuse / Tempo 都行：
+    #   Jaeger  all-in-one:  http://localhost:4318
+    #   Langfuse:            https://cloud.langfuse.com  + Authorization header
+    #   Tempo:               http://localhost:4318
+    otel_endpoint: str = Field(
+        default="",
+        description="OTLP/HTTP base endpoint，空=不导出",
+    )
+    otel_service_name: str = Field(
+        default="agent-jojo",
+        description="OTel Resource service.name（Jaeger UI 列）",
+    )
+    otel_headers: str = Field(
+        default="",
+        description='OTLP HTTP headers，k1=v1,k2=v2（Langfuse Basic Auth 用）',
+    )
+
     host: str = Field(default="0.0.0.0", description="监听地址")
     port: int = Field(default=8000, description="监听端口")
 
