@@ -20,6 +20,7 @@ from loguru import logger
 
 from app.agents._base.base_agent import BaseBusinessAgent
 from app.api.middleware.auth import require_api_key
+from app.api.middleware.rate_limit import rate_limit
 from app.api.routes.chat import _get_router
 from app.models.schemas import (
     AgentInvokeRequest,
@@ -30,7 +31,7 @@ from app.models.schemas import (
 )
 
 router = APIRouter(
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit)],
     tags=["agents"]
 )
 

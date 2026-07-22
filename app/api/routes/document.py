@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.middleware.auth import require_api_key
+from app.api.middleware.rate_limit import rate_limit
 from app.etl import ETLPipeline
 from app.infrastructure.database.models import Document, DocumentChunk
 from app.infrastructure.database.session import get_async_session
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
     from app.infrastructure.vectordb.milvus_client import MilvusManager
 
 router = APIRouter(
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit)],
     tags=["documents"]
 )
 

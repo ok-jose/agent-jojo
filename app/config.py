@@ -62,6 +62,18 @@ class Settings(BaseSettings):
         default=False,
         description="强制鉴权（生产环境开启）"
     )
+    rate_limit_enabled: bool = Field(
+        default=False,
+        description="启用 Redis 限流（生产环境开启）"
+    )
+    rate_limit_per_window: int = Field(
+        default=60,
+        description="单窗口内最大请求数"
+    )
+    rate_limit_window_seconds: int = Field(
+        default=60,
+        description="窗口大小（默认 60s）"
+    )
     host: str = Field(default="0.0.0.0", description="监听地址")
     port: int = Field(default=8000, description="监听端口")
 

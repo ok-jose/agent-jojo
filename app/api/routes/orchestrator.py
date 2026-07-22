@@ -18,6 +18,7 @@ from loguru import logger
 from app.agents.cs_agent.agent import CustomerServiceAgent
 from app.agents.hr_agent.agent import HRAgent
 from app.api.middleware.auth import require_api_key
+from app.api.middleware.rate_limit import rate_limit
 from app.api.routes.chat import _get_router
 from app.config import get_settings
 from app.core.agent.adapters import (
@@ -39,7 +40,7 @@ from app.models.schemas import (
 )
 
 router = APIRouter(
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit)],
     tags=["orchestrator"]
 )
 

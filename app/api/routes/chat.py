@@ -13,6 +13,7 @@ from loguru import logger
 from openai import AsyncOpenAI
 
 from app.api.middleware.auth import require_api_key
+from app.api.middleware.rate_limit import rate_limit
 from app.config import get_settings
 from app.core.intent.recognizer import IntentRecognizer, IntentResult
 from app.infrastructure.llm.model_router import ModelConfig, ModelRouter
@@ -20,7 +21,7 @@ from app.infrastructure.trace.tracer import Tracer
 from app.models.schemas import ChatMessage, ChatRequest, ChatResponse
 
 router = APIRouter(
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit)],
     tags=["chat"]
 )
 

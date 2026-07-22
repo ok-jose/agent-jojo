@@ -19,6 +19,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.api.middleware.auth import require_api_key
+from app.api.middleware.rate_limit import rate_limit
 from app.models.schemas import (
     SpanDTO,
     SpanEventDTO,
@@ -28,7 +29,7 @@ from app.models.schemas import (
 )
 
 router = APIRouter(
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit)],
     tags=["traces"]
 )
 
