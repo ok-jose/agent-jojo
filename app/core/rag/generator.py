@@ -93,6 +93,27 @@ class RAGGenerator:
             )
         return citations
 
+
+    def _format_citation_footer(self, citations: list[Citation]) -> str:
+        """把 citations 拼成 markdown footer 接到 assistant content 末尾。
+
+        例子:
+
+            \n\n📎 **引用**:\n  [1] `8f9c...`: chunk 前 160 字 ...\n  [2] `1a2b...`: ...
+
+        写在 generate() 里直接合并到 answer，绕过 useCopilotAction 渲染兼容性问题。
+        """
+        if not citations:
+            return ""
+        lines = ["", "", "📎 **引用**:"]
+        for c in citations:
+            short_id = (c.result_id[:14] + "...") if len(c.result_id) > 14 else c.result_id
+            preview = c.snippet.replace("\n", " ").replace("\r", "")
+            if len(preview) > 160:
+                preview = preview[:160] + "..."
+            lines.append(f"  [{c.index}] `{short_id}`: {preview}")
+        return "\n".join(lines)
+
     def _parse_llm_output(self, raw: Any) -> str:
         """从 LLM 返回对象中提取文本。"""
         if raw is None:
@@ -127,6 +148,15 @@ class RAGGenerator:
 
         answer = self._parse_llm_output(raw).strip()
         citations = self._extract_citations(answer, contexts)
+        if citations:
+            # 把 citations 拼到 assistant content 末尾，绕过 useCopilotAction
+            # 渲染链路（v1.63 + AG-UI 工具调用的 dispatch 有时不稳定）。
+            # 现在每条 chat 看到的内容形如：
+            #   答复... [1] [2]
+            #   📎 **引用**:
+            #     [1] 8f9c...: chunk 前 160 字 ...
+            #     [2] 1a2b...: ...
+            answer = answer.rstrip() + self._format_citation_footer(citations)
 
         return RAGResponse(
             answer=answer,

@@ -107,7 +107,11 @@ async def test_generate_end_to_end_with_fake_llm():
     llm = _FakeLLM("X 是个好东西 [1]，Y 也是 [2]。")
     gen = RAGGenerator(llm=llm, model_name="test")
     resp = await gen.generate("Q?", ctxs, chat_history=[])
-    assert resp.answer == "X 是个好东西 [1]，Y 也是 [2]。"
+    # commit footer-to-content：citations 拼到 assistant content 末尾
+    assert "X 是个好东西 [1]，Y 也是 [2]" in resp.answer
+    assert "📎 **引用**" in resp.answer  # footer 标记存在
+    assert "chunk-X" in resp.answer      # source_id 摘要在 footer 中
+    assert "chunk-Y" in resp.answer
     assert {c.result_id for c in resp.citations} == {"chunk-X", "chunk-Y"}
     assert resp.model == "test"
     assert len(resp.raw_contexts) == 2
