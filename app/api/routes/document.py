@@ -5,11 +5,11 @@ from __future__ import annotations
 import asyncio
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from loguru import logger
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.middleware.auth import require_api_key
@@ -29,7 +29,21 @@ router = APIRouter(
 )
 
 
-@router.post("/documents/upload", response_model=DocumentUploadResponse)
+@router.post(
+    "/documents/upload",
+    response_model=DocumentUploadResponse,
+    summary="上传文档（multipart）",
+    description=(
+        "ETL → chunking → embedding → Milvus upsert + BM25 同步。\n"
+        "返回 status=\"ready\" 表示可被 RAG 召回；\"embedding_failed\" 表示写 PG 但 Milvus 失败。"
+    ),
+    responses={
+        200: {"description": "上传成功"},
+        401: {"description": "未通过 API key 鉴权"},
+        422: {"description": "ETL 失败 / 文件类型不支持"},
+        429: {"description": "rate limit 超限"},
+    },
+)
 async def upload_document(
     request: Request,
     file: UploadFile = File(..., description="上传的文件"),
@@ -177,4 +191,103 @@ async def list_documents(
         return out
     except Exception as exc:
         logger.exception("查询文档列表失败: {}", exc)
+        # 注意：DB 不可用（如 PG 还没起）会让 sidebar 空状态更好看
+        # —— 在 /documents/stats 里也类似处理。这里仍 500，让前端明确知道错误。
         raise HTTPException(status_code=500, detail=f"查询失败: {exc!s}") from exc
+
+
+
+@router.get(
+    "/documents/stats",
+    response_model=dict[str, Any],
+    summary="向量库统计信息",
+)
+async def get_document_stats(
+    session: AsyncSession = Depends(get_async_session),
+) -> dict[str, Any]:
+    """返回 chunk 总数 + 按文档分组的计数（用于 web-copilot 看板）。"""
+    chunk_count = await session.execute(select(func.count(DocumentChunk.id)))
+    total_chunks = chunk_count.scalar_one_or_none() or 0
+
+    doc_counts = await session.execute(
+        select(
+            DocumentChunk.document_id,
+            func.count(DocumentChunk.id).label("cnt"),
+        )
+        .group_by(DocumentChunk.document_id)
+        .order_by(func.count(DocumentChunk.id).desc())
+    )
+    docs = []
+    for row in doc_counts:
+        docs.append({"document_id": row.document_id, "count": row.cnt})
+
+    return {
+        "total_chunks": total_chunks,
+        "document_count": len(docs),
+        "documents": docs,
+    }
+
+
+@router.get(
+    "/documents/chunks",
+    response_model=dict[str, Any],
+    summary="分页浏览 chunks",
+)
+async def list_chunks(
+    session: AsyncSession = Depends(get_async_session),
+    limit: int = Query(10, ge=1, le=50),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    """分页返回 chunk 内容（含 text / document_id / chunk_index）。"""
+    result = await session.execute(
+        select(DocumentChunk)
+        .order_by(DocumentChunk.document_id, DocumentChunk.chunk_index)
+        .offset(offset)
+        .limit(limit)
+    )
+    rows = result.scalars().all()
+    return {
+        "chunks": [
+            {
+                "id": c.id,
+                "text": c.content,
+                "document_id": c.document_id,
+                "chunk_index": c.chunk_index,
+            }
+            for c in rows
+        ]
+    }
+
+
+@router.post(
+    "/documents/search",
+    response_model=dict[str, Any],
+    summary="RAG 召回测试（不走 LLM，纯 retriever）",
+)
+async def search_documents(
+    request: Request,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """web-copilot AgentTestbed 用：输入 query → 纯 retriever 召回 top-k。"""
+    query_text = payload.get("query", "")
+    top_k = payload.get("top_k", 5)
+    if not query_text:
+        raise HTTPException(status_code=400, detail="query 不能为空")
+
+    retriever = getattr(request.app.state, "retriever", None)
+    if retriever is None:
+        raise HTTPException(status_code=503, detail="retriever 未初始化（lifespan 失败？）")
+
+    results = await retriever.retrieve(query_text, top_k=top_k)
+    return {
+        "hits": [
+            {
+                "id": r.id,
+                "text": r.content,
+                "document_id": r.metadata.get("document_id", "N/A"),
+                "chunk_index": r.metadata.get("chunk_index", "?"),
+                "distance": r.score,
+            }
+            for r in results
+        ]
+    }
