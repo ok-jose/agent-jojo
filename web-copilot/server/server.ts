@@ -150,6 +150,10 @@ const copilotKit = new CopilotRuntime({
 const handler = createCopilotRuntimeHandler({
   runtime: copilotKit,
   basePath: "/copilotkit",
+  // single-route：客户端 POST 一条 URL，body 里 { method, params, body }
+  // 而不是按路径分（multi-route 默认是 /agents/<name>/run 等等）。
+  // 我们 CopilotKit 1.63 client 默认发的就是 single-route。
+  mode: "single-route",
   cors: true,
 });
 
