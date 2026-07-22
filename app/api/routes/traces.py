@@ -45,7 +45,16 @@ def _get_store(request: Request):
     return store
 
 
-@router.get("/traces", response_model=list[TraceSummaryDTO])
+@router.get(
+    "/traces",
+    response_model=list[TraceSummaryDTO],
+    summary="Trace 列表（按时间倒序）",
+    description="返回最近的 trace 摘要；不含 span / event 细节。",
+    responses={
+        200: {"description": "成功"},
+        401: {"description": "未通过 API key 鉴权"},
+    },
+)
 async def list_traces(
     request: Request,
     since: datetime | None = Query(None, description="起始时间（ISO 8601）"),
@@ -68,7 +77,16 @@ async def list_traces(
     return [TraceSummaryDTO(**row) for row in rows]
 
 
-@router.get("/traces/stats", response_model=TraceStatsDTO)
+@router.get(
+    "/traces/stats",
+    response_model=TraceStatsDTO,
+    summary="Trace 统计聚合",
+    description="按 status / agent 维度聚合，用于 Streamlit 看板汇总。",
+    responses={
+        200: {"description": "成功"},
+        401: {"description": "未通过 API key 鉴权"},
+    },
+)
 async def get_trace_stats(
     request: Request,
     since: datetime | None = Query(None, description="起始时间"),

@@ -20,6 +20,12 @@ _default_url = "postgresql+asyncpg://postgres:postgres@localhost:5432/agent_db"
 
 def normalize_async_database_url(url: str) -> str:
     """将同步驱动 URL 转为 SQLAlchemy 异步 URL。"""
+    if "sqlite" in url:
+        if "+aiosqlite" not in url:
+            u = url.replace("sqlite://", "sqlite+aiosqlite://")
+        else:
+            u = url
+        return u
     if "+asyncpg" in url:
         return url
     u = url.replace("postgresql+psycopg2://", "postgresql+asyncpg://")

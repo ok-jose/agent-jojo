@@ -196,14 +196,19 @@ docker compose up -d postgres redis etcd minio milvus
 # 4. 启动 API（热重载）
 uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
-# 5. （可选）启动 Web UI
-uv run streamlit run web.py --server.port 8501
+# 5. 启动前端（CopilotKit + React）
+cd web-copilot
+pnpm install
+pnpm dev:full
+#   vite:       http://localhost:5173
+#   runtime:    http://localhost:4000/healthz
 ```
 
 访问：
 - API 根：<http://127.0.0.1:8000/api/v1/health>
 - Swagger 文档：<http://127.0.0.1:8000/docs>
-- Web UI：<http://127.0.0.1:8501>
+- **Web UI（默认）**：<http://127.0.0.1:5173>
+- Streamlit（备用调试）：<http://127.0.0.1:8501>（`uv run streamlit run web.py --server.port 8501`）
 
 ### Docker Compose 一键起
 
@@ -211,7 +216,7 @@ uv run streamlit run web.py --server.port 8501
 docker compose up -d --build
 ```
 
-包含服务：`app(8000)` / `postgres(5432)` / `redis(6379)` / `milvus(19530)` / `etcd` / `minio(9000)`。
+包含服务：`app(8000)` / `web-copilot(5173+4000)` / `postgres(5432)` / `redis(6379)` / `milvus(19530)` / `etcd` / `minio(9000)`。
 
 ### 注意事项
 
@@ -248,7 +253,11 @@ agent-jojo/
 │   ├── etl/                            # parser + chunker + pipeline
 │   ├── models/                         # Pydantic schemas + enums
 │   └── agents/                         # **业务 Agent 示例**：cs_agent（客服） + hr_agent（HR 招聘） + _base 公共骨架
-├── web.py                              # Streamlit 前端
+├── web-copilot/                        # CopilotKit + React 前端（默认）
+│   ├── src/App.tsx
+│   ├── server/server.ts
+│   └── Dockerfile
+├── web.py                              # Streamlit 前端（备用调试）
 ├── pyproject.toml · docker-compose.yml · .env.example
 ├── tests/                              # pytest 单测（145 用例，含 evaluator + 2 个业务 agent + 真实 LLM 回归）
 ├── scripts/                            # benchmark 等工具脚本

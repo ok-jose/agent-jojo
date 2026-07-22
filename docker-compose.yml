@@ -100,6 +100,24 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  web-copilot:
+    build:
+      context: ./web-copilot
+      dockerfile: Dockerfile
+    container_name: enterprise-ai-agent-web-copilot
+    ports:
+      - "5173:5173"
+      - "4000:4000"
+    environment:
+      VITE_API_TARGET: http://app:8000
+      VITE_RUNTIME_TARGET: http://localhost:4000
+      FASTAPI_BASE_URL: http://app:8000
+      RUNTIME_PORT: "4000"
+    depends_on:
+      app:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:

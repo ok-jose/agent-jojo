@@ -11,6 +11,7 @@ from app.api.routes import (
     agents,
     chat,
     document,
+    evaluator,
     health,
     openai_compat,
     orchestrator,
@@ -273,6 +274,7 @@ def create_app() -> FastAPI:
             {"name": "agents", "description": "业务 Agent list / 单 agent invoke"},
             {"name": "orchestrator", "description": "Harness Engine: 多 agent 编排"},
             {"name": "traces", "description": "Stage 2 trace 持久化 + 实时查"},
+            {"name": "evaluator", "description": "OutputEvaluator 调试 API"},
             {"name": "openai-compat", "description": "OpenAI /v1/chat/completions 兼容"},
         ],
     )
@@ -281,12 +283,12 @@ def create_app() -> FastAPI:
     _inject_security_schemes(application)
 
     application.include_router(health.router, prefix=settings.api_prefix)
-    application.include_router(health.router, prefix=settings.api_prefix)
     application.include_router(chat.router, prefix=settings.api_prefix)
     application.include_router(document.router, prefix=settings.api_prefix)
     application.include_router(agents.router, prefix=settings.api_prefix)
     application.include_router(orchestrator.router, prefix=settings.api_prefix)
     application.include_router(traces.router, prefix=settings.api_prefix)  # Stage 2
+    application.include_router(evaluator.router, prefix=settings.api_prefix)
     # OpenAI /v1/chat/completions 兼容端点（无 api_prefix 走标准 OpenAI 路径）
     application.include_router(openai_compat.router)
     return application

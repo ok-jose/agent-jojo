@@ -94,7 +94,16 @@ def _get_agent(name: str) -> BaseBusinessAgent:
     return _agent_singletons[name]
 
 
-@router.get("/agents", response_model=AgentListResponse)
+@router.get(
+    "/agents",
+    response_model=AgentListResponse,
+    summary="业务 Agent 列表",
+    description="返回内置/已注册的 agent 名称 + 描述 + 工具清单",
+    responses={
+        200: {"description": "成功"},
+        401: {"description": "未通过 API key 鉴权"},
+    },
+)
 async def list_agents() -> AgentListResponse:
     """列出所有可用业务 Agent。"""
     items: list[AgentListItem] = []
@@ -119,7 +128,17 @@ async def list_agents() -> AgentListResponse:
     return AgentListResponse(agents=items, total=len(items))
 
 
-@router.get("/agents/{name}", response_model=AgentListItem)
+@router.get(
+    "/agents/{name}",
+    response_model=AgentListItem,
+    summary="单个 Agent 元信息",
+    description="含 prompt / model / tools 配置",
+    responses={
+        200: {"description": "成功"},
+        401: {"description": "未通过 API key 鉴权"},
+        404: {"description": "agent 不存在"},
+    },
+)
 async def get_agent(name: str = Path(..., description="Agent 注册名")) -> AgentListItem:
     """查看单个 Agent 元信息：工具列表 + system_prompt 预览。"""
     if name not in _AGENT_REGISTRY:
