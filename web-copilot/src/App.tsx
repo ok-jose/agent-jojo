@@ -44,6 +44,7 @@ function RenderCitationsAction() {
 export function App() {
   // 文档上传后会 +1，sidebar 重新拉列表（在后续 commit 接上传组件时触发）
   const [docRefresh, setDocRefresh] = useState(0);
+  const handleUploaded = () => setDocRefresh((n) => n + 1);
 
   return (
     <CopilotKit runtimeUrl="/api/copilotkit" agent="agent_jojo">
