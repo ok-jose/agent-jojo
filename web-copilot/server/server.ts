@@ -59,7 +59,11 @@ function toOpenAIMessages(
  *   4. RunFinished：标记 run 结束 + 成功 / 失败 outcome
  */
 class FastAPIProxyAgent extends AbstractAgent {
-  async run(input: RunAgentInput): Promise<Observable<BaseEvent>> {
+  /**
+   * run() 必须是 sync 返回 Observable<BaseEvent>；async 包一层会让
+   * 父类的 runAgent 拿到 Promise 而不是 Observable，pipe 阶段直接 500。
+   */
+  run(input: RunAgentInput): Observable<BaseEvent> {
     const runId = input.runId;
     const threadId = input.threadId;
     const messageId = `msg-${runId}`;
