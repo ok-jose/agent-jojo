@@ -18,7 +18,7 @@ from app.core.agent.reflection import ReflectionAgent, ReflectionReport
 
 logger = logging.getLogger(__name__)
 
-OrchestrationMode = Literal["react", "plan_execute"]
+OrchestrationMode = Literal["react", "plan_execute", "langgraph"]
 
 
 # ---------------------------------------------------------------------------
