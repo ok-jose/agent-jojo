@@ -42,7 +42,13 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function DocumentSidebar({ refreshSignal }: { refreshSignal: number }) {
+export function DocumentSidebar({
+  refreshSignal,
+  onUploaded,
+}: {
+  refreshSignal: number;
+  onUploaded: () => void;
+}) {
   const [docs, setDocs] = useState<DocumentInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -19,6 +19,9 @@ function RenderCitationsAction() {
   useCopilotAction({
     name: "render_citations",
     description: "渲染 RAG 检索的引用卡片（inline 在 chat 气泡下方）",
+    // CopilotKit v1.63 getActionConfig 需要 available=frontend 才能识别
+    // 仅 render 不够，会抛 Invalid action configuration
+    available: "frontend",
     parameters: [
       { name: "query", type: "string", description: "原始查询" },
       {
