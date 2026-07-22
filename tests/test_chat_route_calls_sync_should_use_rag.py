@@ -12,8 +12,8 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from app.api.routes.openai_compat import router as openai_router
 from app.api.routes.chat import router as chat_router
+from app.api.routes.openai_compat import router as openai_router
 
 
 @pytest.mark.asyncio

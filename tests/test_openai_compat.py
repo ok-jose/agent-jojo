@@ -200,8 +200,10 @@ async def test_endpoint_accepts_minimal_valid_request_parsing_only():
     这里不发起对 /chat 的 hop（避免起 /chat 链路依赖），只验端点接受 schema
     后再 chat_req 转换是否成功。完整 E2E 留给真实环境集成。
     """
-    # 装一个 stub /chat 路由，让内部 hop 能返回 200
+    # 装一个 stub /chat 路由；最小 app 无 lifespan，无 api_prefix 状态注入
+    # 所以把 prefix 显式置空让 openai_compat 期望的 chat_path 退回 "/chat"
     real_app = _make_min_app()
+    real_app.state.api_prefix = ""
     @real_app.post("/chat")
     async def _stub_chat():
         return {
