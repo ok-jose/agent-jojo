@@ -1,41 +1,22 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
-// Vite dev server: 5173
-// FastAPI backend: :8000
-// CopilotKit runtime server: :4000 (mounted at /copilotkit/*)
-//
-// 前端只面向 5173；后端 + runtime 通过代理转发。
+const API_TARGET = process.env.VITE_API_TARGET ?? "http://localhost:8000";
+const RUNTIME_TARGET = process.env.VITE_RUNTIME_TARGET ?? "http://localhost:4000";
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    host: true,
     proxy: {
-      // 后端 FastAPI 实际路径在 /api/v1/* 下，前端为了简洁只用 /api/*
-      // 用 rewrite 把 /api/* 转换成 /api/v1/* 再打到 :8000
-      "/api/chat": {
-        target: "http://localhost:8000",
+      "/api/v1": {
+        target: API_TARGET,
         changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/api/, "/api/v1"),
       },
-      "/api/documents": {
-        target: "http://localhost:8000",
-        changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/api/, "/api/v1"),
-      },
-      "/api/traces": {
-        target: "http://localhost:8000",
-        changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/api/, "/api/v1"),
-      },
-      "/api/health": {
-        target: "http://localhost:8000",
-        changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/api/, "/api/v1"),
-      },
-      // runtime server 期望 /copilotkit/* 路径，把 /api/copilotkit 剥成 /copilotkit
       "/api/copilotkit": {
-        target: "http://localhost:4000",
+        target: RUNTIME_TARGET,
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/copilotkit/, "/copilotkit"),
       },

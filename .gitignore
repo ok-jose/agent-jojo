@@ -61,3 +61,7 @@ uploads/*
 .env.bak.*
 *.bak
 .claude/
+
+# web-copilot TypeScript build artifacts（tsc -b / 项目引用生成）
+web-copilot/*.tsbuildinfo
+web-copilot/vite.config.d.ts

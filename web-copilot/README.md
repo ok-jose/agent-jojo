@@ -46,6 +46,8 @@
 
 ## 跑法
 
+### 方式一：本地开发（推荐）
+
 ```bash
 # 0) 你得先有 backend（agent-jojo FastAPI）开着 :8000
 cd ..
@@ -62,6 +64,17 @@ pnpm dev:full
 ```
 
 打开 `http://localhost:5173` 应该看到聊天界面。
+
+### 方式二：Docker Compose（项目根目录一键起）
+
+```bash
+# 在项目根目录执行
+docker compose up -d --build
+```
+
+web-copilot 会随 `app` 一起启动，访问 `http://localhost:5173`。
+- `VITE_API_TARGET=http://app:8000` 让 vite proxy 指向容器内 backend
+- `FASTAPI_BASE_URL=http://app:8000` 让 runtime server 指向容器内 backend
 
 ## 配置
 

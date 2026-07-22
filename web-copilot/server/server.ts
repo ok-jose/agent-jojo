@@ -13,11 +13,10 @@
  *   内部 fetch 到 FastAPI，吐一段文本，包成 AG-UI 事件流。
  */
 
-import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import {
   CopilotRuntime,
-  createCopilotRuntimeHandler,
+  createCopilotHonoHandler,
 } from "@copilotkit/runtime/v2";
 import { AbstractAgent, EventType } from "@ag-ui/client";
 import { Observable } from "rxjs";
@@ -26,10 +25,13 @@ import type { BaseEvent, RunAgentInput } from "@ag-ui/client";
 const FASTAPI_BASE_URL =
   process.env.FASTAPI_BASE_URL ?? "http://localhost:8000";
 
+const FASTAPI_CHAT_PATH =
+  process.env.FASTAPI_CHAT_PATH ?? "/api/v1/chat";
+
 /**
- * 把 CopilotKit 发来的消息格式转成 OpenAI ChatCompletion 格式
+ * 把 CopilotKit 发来的消息格式转成 agent-jojo ChatRequest 格式
  */
-function toOpenAIMessages(
+function toChatMessages(
   input: RunAgentInput,
 ): Array<{ role: string; content: string }> {
   const msgs = (input.messages ?? []).flatMap((m) => {
@@ -37,7 +39,6 @@ function toOpenAIMessages(
     if (typeof m.content === "string") {
       return [{ role: m.role, content: m.content }];
     }
-    // 数组内容（多 part），只取 text
     const text = (m.content ?? [])
       .filter((p: any) => p.type === "text")
       .map((p: any) => p.text)
@@ -46,11 +47,11 @@ function toOpenAIMessages(
   });
   return msgs.length > 0
     ? msgs
-    : [{ role: "user", content: input.text ?? "" }];
+    : [{ role: "user", content: "" }];
 }
 
 /**
- * FastAPIProxyAgent —— 直接代理到后端 OpenAI 兼容端点。
+ * FastAPIProxyAgent —— 直接代理到后端 /api/v1/chat 端点。
  *
  * run() 实现要点（AG-UI 协议最小集）：
  *   1. TextMessageStart：标记开始一段文本消息
@@ -83,17 +84,18 @@ class FastAPIProxyAgent extends AbstractAgent {
         } as BaseEvent);
 
         try {
-          const openaiMessages = toOpenAIMessages(input);
+          const chatMessages = toChatMessages(input);
           const resp = await fetch(
-            `${FASTAPI_BASE_URL}/v1/chat/completions`,
+            `${FASTAPI_BASE_URL}${FASTAPI_CHAT_PATH}`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 model: "agent-jojo",
-                messages: openaiMessages,
+                messages: chatMessages,
                 stream: false,
                 temperature: 0.7,
+                use_rag: null,
               }),
             },
           );
@@ -104,19 +106,16 @@ class FastAPIProxyAgent extends AbstractAgent {
             );
           }
           const body = (await resp.json()) as {
-            choices: Array<{ message: { content: string } }>;
-            agent_jojo?: {
-              citations?: Array<{
-                index: number;
-                result_id: string;
-                snippet: string;
-              }>;
-              query?: string;
-              rag_used?: boolean;
-            };
+            content: string;
+            citations?: Array<{
+              index: number;
+              result_id: string;
+              snippet: string;
+            }>;
+            rag_used?: boolean;
+            trace_id?: string;
           };
-          const content: string =
-            body?.choices?.[0]?.message?.content ?? "(无响应)";
+          const content: string = body?.content ?? "(无响应)";
           subscriber.next({
             type: EventType.TEXT_MESSAGE_CONTENT,
             threadId,
@@ -132,10 +131,9 @@ class FastAPIProxyAgent extends AbstractAgent {
           } as BaseEvent);
 
           // Generative UI：把 RAG citations 通过 tool_call 事件传给前端。
-          // 前端 useCopilotAction({ name: "render_citations" }) 会渲染
+          // 前端 useFrontendTool({ name: "render_citations" }) 会渲染
           // 可展开的引用列表（react 端 inline 在 chat 气泡下方）。
-          const ext = body?.agent_jojo;
-          if (ext && ext.citations && ext.citations.length > 0) {
+          if (body.citations && body.citations.length > 0) {
             const toolCallId = `cite-${runId}`;
             subscriber.next({
               type: "TOOL_CALL_START" as any,
@@ -151,8 +149,8 @@ class FastAPIProxyAgent extends AbstractAgent {
               runId,
               toolCallId,
               delta: JSON.stringify({
-                query: ext.query ?? "",
-                citations: ext.citations,
+                citations: body.citations,
+                rag_used: body.rag_used,
               }),
             } as BaseEvent);
             subscriber.next({
@@ -184,21 +182,15 @@ class FastAPIProxyAgent extends AbstractAgent {
 
 const copilotKit = new CopilotRuntime({
   agents: {
-    agent_jojo: new FastAPIProxyAgent(),
+    agent_jojo: new FastAPIProxyAgent() as unknown as AbstractAgent,
   },
 });
 
-const handler = createCopilotRuntimeHandler({
+const app = createCopilotHonoHandler({
   runtime: copilotKit,
   basePath: "/copilotkit",
-  // single-route：客户端 POST 一条 URL，body 里 { method, params, body }
-  // 而不是按路径分（multi-route 默认是 /agents/<name>/run 等等）。
-  // 我们 CopilotKit 1.63 client 默认发的就是 single-route。
   mode: "single-route",
-  cors: true,
 });
-
-const app = new Hono();
 
 app.get("/healthz", (c) =>
   c.json({
@@ -207,10 +199,6 @@ app.get("/healthz", (c) =>
     upstream: `${FASTAPI_BASE_URL}/v1/chat/completions`,
   }),
 );
-
-// CopilotKit 内部按 method + path 路由；一律转给 handler
-app.all("/copilotkit", (c) => handler(c.req.raw));
-app.all("/copilotkit/*", (c) => handler(c.req.raw));
 
 const port = Number(process.env.RUNTIME_PORT ?? 4000);
 console.log(`[copilotkit-v2] listening on http://localhost:${port}`);
