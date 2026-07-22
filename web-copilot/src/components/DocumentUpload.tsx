@@ -27,7 +27,7 @@ export function DocumentUpload({ onUploaded }: { onUploaded: () => void }) {
     try {
       const form = new FormData();
       form.append("file", file, file.name);
-      const r = await fetch("/api/documents/upload", {
+      const r = await fetch("/api/v1/documents/upload", {
         method: "POST",
         body: form,
       });
